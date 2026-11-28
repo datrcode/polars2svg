@@ -12,6 +12,23 @@ Eight weeks of events, auto-binned daily:
 
 ![timep linear](../examples/timep_linear.svg)
 
+??? example "Data for both examples on this page"
+
+    ```python
+    import random
+    from datetime import datetime, timedelta
+
+    random.seed(13)
+    base = datetime(2026, 3, 2)          # a Monday
+    dow_weight = [6, 5, 5, 6, 8, 3, 2]   # busier weekdays, quiet weekend
+    ts = []
+    for day in range(56):                # eight weeks
+        t0 = base + timedelta(days=day)
+        for _ in range(random.randint(0, dow_weight[t0.weekday()] * 3)):
+            ts.append(t0 + timedelta(minutes=random.randint(0, 24 * 60 - 1)))
+    df = pl.DataFrame({"timestamp": ts})
+    ```
+
 ```python
 p2s.timep(df, "timestamp", wxh=(420, 200))
 ```

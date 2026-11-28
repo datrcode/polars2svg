@@ -7,6 +7,22 @@ with different template parameters (`cycle_by` mode).
 
 ![smallp facets](../examples/smallp_facets.svg)
 
+??? example "Data for this example"
+
+    ```python
+    import random
+
+    random.seed(29)
+    n = 400
+    centers = {"north": (0, 0), "south": (2, 1), "east": (-1, 2), "west": (1, -2)}
+    regions = [random.choice(list(centers)) for _ in range(n)]
+    df = pl.DataFrame({
+        "region": regions,
+        "x": [random.gauss(centers[r][0], 0.8) for r in regions],
+        "y": [random.gauss(centers[r][1], 0.8) for r in regions],
+    })
+    ```
+
 ```python
 # a dataless template sets the per-panel size and shares both axes
 tmpl = p2s.xyp(x="x", y="y", dot_size=2, wxh=(190, 140),

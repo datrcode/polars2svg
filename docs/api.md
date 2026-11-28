@@ -57,6 +57,12 @@ Every component factory is typed `**kwargs: Unpack[<Component>Kwargs]`, so a typ
 flags a misspelled parameter at the call site and editors complete the parameter set. They
 are exported so you can annotate a kwargs dict of your own and pass it with `**`:
 
+??? example "Data for this example"
+
+    ```python
+    df = pl.DataFrame({"x": [1, 2, 3, 4, 5, 6], "y": [3, 1, 4, 1, 5, 9]})
+    ```
+
 ```python
 from polars2svg import XYpKwargs
 

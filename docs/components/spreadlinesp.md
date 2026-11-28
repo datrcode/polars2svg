@@ -8,6 +8,26 @@ reappearing nodes hopping between bins.
 
 ![spreadlinesp ego](../examples/spreadlinesp_ego.svg)
 
+??? example "Data for this example"
+
+    ```python
+    import random
+    from datetime import datetime, timedelta
+
+    random.seed(23)
+    others = ["bob", "carol", "dave", "erin", "frank", "grace", "heidi"]
+    base = datetime(2026, 4, 6)
+    senders, receivers, timestamps = [], [], []
+    for day in range(10):
+        t = base + timedelta(days=day)
+        for _ in range(random.randint(2, 6)):
+            other = random.choice(others)
+            sender, receiver = (other, "alice") if random.random() < 0.5 else ("alice", other)
+            senders.append(sender)
+            receivers.append(receiver)
+            timestamps.append(t)
+    ```
+
 ```python
 # ten days of messages between alice and seven colleagues
 df = pl.DataFrame({"src": senders, "dst": receivers, "ts": timestamps})

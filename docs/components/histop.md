@@ -13,6 +13,23 @@ volume** (`count="bytes"`), while the colorbar shows **raw row count**
 served the most requests; a long, cold bar would instead mean few large
 responses.
 
+??? example "Data for this example"
+
+    ```python
+    import random
+
+    random.seed(11)
+    endpoints = ["/api/search", "/api/login", "/api/items", "/api/cart",
+                 "/api/checkout", "/api/profile", "/static/js", "/static/css"]
+    weights = [30, 14, 22, 9, 4, 7, 45, 38]
+    rows = []
+    for ep, w in zip(endpoints, weights):
+        for _ in range(w):
+            rows.append((ep, max(200, int(random.gauss(6000, 3000)))))
+    df = pl.DataFrame({"endpoint": [r[0] for r in rows],
+                       "bytes":    [r[1] for r in rows]})
+    ```
+
 ```python
 p2s.histop(df, "endpoint", count="bytes", color=p2s.CROW_MAGNITUDEp,
            wxh=(420, 220), legend=True)

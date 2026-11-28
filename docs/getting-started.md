@@ -62,6 +62,24 @@ chart.save("scatter.png")                    # PNG raster — needs the [export]
 Each component is a method on a `Polars2SVG` instance and takes a
 `pl.DataFrame` plus the fields to encode:
 
+??? example "Data for these calls"
+
+    ```python
+    from datetime import datetime, timedelta
+
+    df = pl.DataFrame({
+        "category":  ["web", "mail", "web", "dns", "web", "mail"],
+        "timestamp": [datetime(2026, 3, 2) + timedelta(hours=7 * i) for i in range(6)],
+        "src":       ["alice", "bob", "alice", "carol", "dave", "bob"],
+        "dst":       ["bob", "carol", "dave", "alice", "alice", "dave"],
+        "dept":      ["eng", "ops", "eng", "sales", "eng", "ops"],
+        "region":    ["north", "south", "north", "east", "west", "south"],
+        "x":         [1, 2, 3, 4, 5, 6],
+        "y":         [3, 1, 4, 1, 5, 9],
+    })
+    template = p2s.xyp(x="x", y="y", wxh=(160, 120))   # a dataless template for smallp
+    ```
+
 ```python
 p2s.histop(df, "category")                             # bars by row count
 p2s.timep(df, "timestamp")                             # temporal bars, auto resolution

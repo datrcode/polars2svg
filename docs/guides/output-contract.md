@@ -27,6 +27,12 @@ violation by construction.
 
 ## Using it
 
+??? example "Data for this example"
+
+    ```python
+    df = pl.DataFrame({"x": [1, 2, 3, 4, 5, 6], "y": [3, 1, 4, 1, 5, 9]})
+    ```
+
 ```python
 from polars2svg import assertOutputContract, checkOutputContract
 

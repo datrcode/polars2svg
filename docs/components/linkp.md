@@ -10,6 +10,26 @@ Requires the `[layouts]` extra: `pip install polars2svg[layouts]`.
 
 ![linkp network](../examples/linkp_network.svg)
 
+??? example "Node positions for this example"
+
+    ```python
+    # Without pos= linkp places the nodes itself, differently on every run. These
+    # positions came from networkx's spring_layout(seed=3), written out so the
+    # image is reproducible.
+    pos = {
+        "api":    (-0.20470976906259764,  0.034561200368840146),
+        "auth":   ( 0.04861417557191585,  0.1946691429375462),
+        "db":     ( 0.21594245409998156, -0.04507497005807223),
+        "cache":  ( 0.012148457333671621, -0.21488949559288792),
+        "web":    (-0.5939392003284791,  -0.0161959801010045),
+        "cdn":    (-0.8268421635443807,   0.15842175387689802),
+        "worker": ( 0.6604041520901249,  -0.005137216210998843),
+        "queue":  ( 1.0,                  0.016868893233501166),
+        "mobile": (-0.5446773835185961,   0.23328422141011299),
+        "report": ( 0.23305927735835896, -0.35650754986393557),
+    }
+    ```
+
 ```python
 edges = [("api", "auth"), ("api", "db"), ("api", "cache"), ("auth", "db"),
          ("web", "api"), ("web", "cdn"), ("worker", "db"), ("worker", "queue"),
@@ -22,9 +42,7 @@ df = pl.DataFrame({"src":  [a for a, _ in edges],
                    "dst":  [b for _, b in edges],
                    "tier": [tier[a] for a, _ in edges]})
 
-# Without pos= the nodes get random positions, so your layout will differ from
-# the image above, which passes fixed positions to make it reproducible.
-p2s.linkp(df, [("src", "dst")], node_color="tier", color="tier",
+p2s.linkp(df, [("src", "dst")], pos=pos, node_color="tier", color="tier",
           node_size="medium", draw_node_labels=True, wxh=(400, 360), legend=True)
 ```
 
@@ -110,6 +128,13 @@ read the dict lines.
 `FlowFieldBackground` reads the positions a `linkp` is already drawing, plus the
 edge records behind them, and returns a `background=` dict showing which way traffic
 moves. It is a background producer, not a layout — it moves no nodes:
+
+??? example "Data for this example"
+
+    ```python
+    # the service graph and node positions from the first example on this page
+    df = pl.DataFrame({"src": [a for a, _ in edges], "dst": [b for _, b in edges]})
+    ```
 
 ```python
 from polars2svg import FlowFieldBackground

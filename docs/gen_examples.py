@@ -93,7 +93,8 @@ def make_piep_donut() -> str:
 # and that layout is not reproducible between processes. These are the values
 # nx.spring_layout(nx.Graph(edges), seed=3) returned (networkx 3.7), written out as
 # literals so that the image does not move when networkx changes its layout code. The
-# README gallery's linkp_network.png (docs/generate_images.py) still calls spring_layout.
+# linkp page shows the same dict in its collapsed data block. The README gallery's
+# linkp_network.png (docs/generate_images.py) still calls spring_layout.
 LINKP_POS = {
     "api":    (-0.20470976906259764,  0.034561200368840146),
     "auth":   ( 0.04861417557191585,  0.1946691429375462),
@@ -126,7 +127,8 @@ def make_linkp_network() -> str:
         "dst":  [b for _, b in edges],
         "tier": [tier[a] for a, _ in edges],
     })
-    return p2s.linkp(df, [("src", "dst")], pos=LINKP_POS, node_color="tier", color="tier",
+    pos = LINKP_POS
+    return p2s.linkp(df, [("src", "dst")], pos=pos, node_color="tier", color="tier",
                      node_size="medium", draw_node_labels=True, wxh=(400, 360),
                      legend=True).svg
 

@@ -5,36 +5,41 @@ The site builds from committed files: the docs.yml workflow runs `mkdocs build
 `docs/gen_examples.py` to produce and then committed.  Nothing re-rendered them,
 so they went stale.  When this file was written, three of the nine
 (xyp_scatter, smallp_facets, chordp_flows) no longer matched what the package
-drew from the same code.  The README already had a test (test_readme.py); the
-site had none.
+drew from the same code, and four code samples called package-level names as
+`p2s.` attributes and raised AttributeError.  The README already had a test
+(test_readme.py); the site had none.
 
-Four properties, one class each:
+Five properties:
 
-1. **The committed SVGs are current.**  Every example is rendered again and
-   compared byte for byte with the file the site serves.  The renderer is the
-   one in this checkout, so a rendering change fails here until the SVGs are
-   regenerated, the way an exact-SVG golden would.
+1. **The committed SVGs are current.**  Every example is rendered again from
+   docs/gen_examples.py and compared byte for byte with the file the site
+   serves, the way an exact-SVG golden is compared.
 2. **The example set is closed.**  Every SVG in docs/examples/ has a generator,
    every generated example is shown on some page, and every page's image is
    generated.
-3. **The code beside each image is the code that drew it.**  On a component page
-   each example image is followed by a python block.  Its p2s component calls
-   must match the generator function's call for call: the same positional
-   arguments and the same keywords, with the same values.  The data set-up is not
-   compared, since the pages abbreviate it; the call is what a reader copies.
-4. **The code blocks hold up.**  Every block parses.  Every `p2s.<name>` in the
-   prose or the code exists.  Every keyword passed to a p2s call is one the
-   callee accepts.  Every `::: polars2svg.<name>` directive names something the
-   package exports.  A block that needs nothing beyond `p2s` and `pl` (the page's
-   standing set-up) is executed.  The rest are fragments that use a `df` or
-   `template` set up elsewhere; those are checked statically but not run.
+3. **Every code block runs.**  Each page's python blocks are executed in
+   document order in one shared namespace, the way a reader works down the page.
+   The namespace starts with only `p2s` and `pl`, which getting-started.md sets
+   up for every page.  A block that uses data it does not build gets it from a
+   collapsed `??? example "Data for this example"` block earlier on the same page.
+   Those blocks are real code on the page, executed like the rest, so the reader
+   can expand and copy them.
+4. **The code beside each image draws that image.**  On a component page, the
+   first top-level python block after an example image must (a) make the same
+   p2s component calls as the generator function, with the same arguments, and
+   (b) when the page is run top to bottom, evaluate to a component whose SVG is
+   the committed file, apart from the random root id.  (a) gives a readable
+   diff when a call drifts; (b) catches drift in the data as well.
+5. **The names hold up.**  Every keyword passed to a p2s call or to a name
+   imported from polars2svg is one the callee accepts.  Every `p2s.<name>` in
+   the prose exists.  Every `from polars2svg import X` and `::: polars2svg.X`
+   names something the package exports.
 
 docs/ is mirrored to production like the rest of the repo
 (tools/diff_packaging_prod.sh lists it), so this test and the SVGs it checks
 travel together.
 """
 import ast
-import builtins
 import functools
 import importlib.util
 import inspect
@@ -47,7 +52,7 @@ import textwrap
 import unittest
 from collections.abc import Callable, Iterator
 from types import ModuleType
-from typing import Any
+from typing import Any, NamedTuple
 
 import polars as pl
 from polars2svg import Polars2SVG
@@ -60,28 +65,6 @@ _GENERATOR_ = os.path.join(_DOCS_, 'gen_examples.py')
 _INIT_      = os.path.join(_ROOT_, 'polars2svg', '__init__.py')
 
 _REGENERATE_ = '.venv/bin/python docs/gen_examples.py'
-
-# Keywords a generator passes that the page's snippet deliberately leaves out, by
-# example.  Each one has to be present in the generator call and absent from the
-# page; otherwise the entry is stale and the test says so.  Keep this as short as
-# the pages allow: every entry is a place where a reader's copy does not draw the
-# image they are looking at.
-_GENERATOR_ONLY_KWARGS_: dict[str, dict[str, str]] = {
-    'linkp_network.svg': {
-        'pos': 'pins the node layout so the image is reproducible; the page says so in a comment',
-    },
-}
-
-# The names every docs page assumes are already defined: getting-started.md sets
-# them up once (`import polars as pl`, `p2s = Polars2SVG()`) and the other pages
-# build on that.
-_PAGE_SETUP_NAMES_ = frozenset({'p2s', 'pl'})
-
-# A floor, not a count.  The executor runs only the blocks that need no
-# outside data, so this guards against the classification silently drifting
-# until nothing runs.  Raise it when blocks are added; lowering it means a
-# block stopped being runnable, and the page should be fixed instead.
-_MIN_EXECUTED_BLOCKS_ = 7
 
 _LOGGER_NAME_ = 'polars2svg_logger'
 
@@ -113,34 +96,45 @@ def _pages() -> list[str]:
     return sorted(_found_)
 
 
+def _component_pages() -> list[str]:
+    return [_p_ for _p_ in _pages()
+            if _p_.startswith('components' + os.sep) and not _p_.endswith('index.md')]
+
+
 def _read(rel: str) -> str:
     with open(os.path.join(_DOCS_, rel), encoding='utf-8') as _f_:
         return _f_.read()
 
 
-def _code_blocks(md: str, lang: str = 'python') -> list[tuple[int, str]]:
-    """Every fenced block of `lang`, as (1-based opening-fence line, body)."""
-    _blocks_: list[tuple[int, str]] = []
-    _cur_:    list[str] | None      = None
-    _start_:  int                   = 0
+class _Block(NamedTuple):
+    line:     int     # 1-based line of the opening fence
+    body:     str     # dedented to column 0
+    indented: bool    # inside an admonition / collapsed block
+
+
+def _code_blocks(md: str, lang: str = 'python') -> list[_Block]:
+    """Every fenced block of `lang`, top-level or indented inside an admonition."""
+    _blocks_: list[_Block]   = []
+    _cur_:    list[str] | None = None
+    _start_,  _indent_         = 0, ''
     for _i_, _line_ in enumerate(md.split('\n'), start=1):
         if _cur_ is None:
-            _m_ = re.match(r'^```(\w*)\s*$', _line_)
-            if _m_ is not None and _m_.group(1) == lang:
-                _cur_, _start_ = [], _i_
+            _m_ = re.match(r'^(\s*)```(\w*)\s*$', _line_)
+            if _m_ is not None and _m_.group(2) == lang:
+                _cur_, _start_, _indent_ = [], _i_, _m_.group(1)
         elif _line_.strip() == '```':
-            _blocks_.append((_start_, '\n'.join(_cur_)))
+            _blocks_.append(_Block(_start_, '\n'.join(_cur_), bool(_indent_)))
             _cur_ = None
         else:
-            _cur_.append(_line_)
+            _cur_.append(_line_[len(_indent_):] if _line_.startswith(_indent_) else _line_.lstrip())
     return _blocks_
 
 
 def _all_blocks() -> Iterator[tuple[str, int, str]]:
     """(page, line, body) for every python block on the site."""
     for _page_ in _pages():
-        for _line_, _body_ in _code_blocks(_read(_page_)):
-            yield _page_, _line_, _body_
+        for _b_ in _code_blocks(_read(_page_)):
+            yield _page_, _b_.line, _b_.body
 
 
 def _p2s_calls(tree: ast.AST) -> list[ast.Call]:
@@ -205,26 +199,6 @@ def _component_calls(tree: ast.AST, components: frozenset[str]) -> list[_CallSha
             if _c_.func.attr in components]                       # type: ignore[attr-defined]
 
 
-def _free_names(tree: ast.AST) -> set[str]:
-    """Names a block reads but never binds, builtins excluded.
-
-    Flow-insensitive on purpose: a name bound anywhere in the block counts as
-    bound.  That is enough to tell a self-contained block from a fragment.
-    """
-    _bound_:  set[str] = set()
-    _loaded_: set[str] = set()
-    for _n_ in ast.walk(tree):
-        if isinstance(_n_, ast.Name):
-            (_loaded_ if isinstance(_n_.ctx, ast.Load) else _bound_).add(_n_.id)
-        elif isinstance(_n_, (ast.Import, ast.ImportFrom)):
-            _bound_.update((_a_.asname or _a_.name).split('.')[0] for _a_ in _n_.names)
-        elif isinstance(_n_, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            _bound_.add(_n_.name)
-        elif isinstance(_n_, ast.arg):
-            _bound_.add(_n_.arg)
-    return _loaded_ - _bound_ - set(dir(builtins))
-
-
 def _first_difference(committed: str, fresh: str) -> str:
     """Where two SVG strings part, with some context, for a failure message."""
     _i_ = next((_k_ for _k_, (_a_, _b_) in enumerate(zip(committed, fresh)) if _a_ != _b_),
@@ -234,6 +208,17 @@ def _first_difference(committed: str, fresh: str) -> str:
             f'(committed {len(committed)} chars, fresh {len(fresh)}):\n'
             f'  committed: ...{committed[_lo_:_i_ + 60]!r}\n'
             f'  fresh:     ...{fresh[_lo_:_i_ + 60]!r}')
+
+
+def _without_root_id(svg: str) -> str:
+    """`svg` with its root <svg id> (and every reference to it) replaced by a constant.
+
+    Some components draw that id from the global random module, so it depends on
+    what ran before the render. A page that builds literal data does not seed it,
+    and should not have to.
+    """
+    _m_ = re.match(r'\s*<svg id="([^"]+)"', svg)
+    return svg if _m_ is None else svg.replace(_m_.group(1), '__root__')
 
 
 def _statically_exported() -> set[str]:
@@ -254,6 +239,103 @@ def _statically_exported() -> set[str]:
         elif isinstance(_n_, ast.Name) and isinstance(_n_.ctx, ast.Store):
             _names_.add(_n_.id)
     return _names_
+
+
+# --------------------------------------------------------------------------- page runner
+
+class _BlockRun(NamedTuple):
+    line:   int
+    body:   str
+    status: str    # 'ran' | 'skipped' | 'failed'
+    value:  Any    # the block's final expression, when it ends in one
+    detail: str    # why it failed or was skipped
+
+
+def _exec_block(body: str, where: str, ns: dict[str, Any]) -> Any:
+    """Run `body` in `ns` and return its final expression's value, as a notebook cell would."""
+    _tree_ = ast.parse(body)
+    _last_ = _tree_.body.pop() if _tree_.body and isinstance(_tree_.body[-1], ast.Expr) else None
+    exec(compile(_tree_, where, 'exec'), ns)
+    if _last_ is None:
+        return None
+    return eval(compile(ast.Expression(_last_.value), where, 'eval'), ns)
+
+
+@functools.cache
+def _run_page(page: str) -> tuple[_BlockRun, ...]:
+    """Every python block on `page`, run in order in one namespace.
+
+    The namespace starts with the getting-started set-up (`p2s`, `pl`) and nothing
+    else.  It runs from a temporary working directory, so a block that saves a file
+    saves it somewhere disposable, and the global RNG state and the package logger
+    are put back afterwards: count-color.md configures the logger, and several
+    pages seed `random`.
+
+    A block that raises the package's own "install the extra" ImportError is
+    skipped, as test_readme.py does.  Later blocks on that page that then fail
+    with NameError are skipped with it, since the names they need were in the
+    skipped block.  Any other exception is a failure.
+    """
+    _ns_: dict[str, Any] = {'__name__': '__docs__', 'p2s': Polars2SVG(), 'pl': pl}
+    _runs_:   list[_BlockRun] = []
+    _missing_extra_: str | None = None
+    _logger_ = logging.getLogger(_LOGGER_NAME_)
+    _level_, _handlers_ = _logger_.level, list(_logger_.handlers)
+    _state_  = random.getstate()
+    _cwd_    = os.getcwd()
+    with tempfile.TemporaryDirectory() as _tmp_:
+        os.chdir(_tmp_)
+        try:
+            for _b_ in _code_blocks(_read(page)):
+                _where_ = f'docs/{page}:{_b_.line}'
+                try:
+                    _runs_.append(_BlockRun(_b_.line, _b_.body, 'ran',
+                                            _exec_block(_b_.body, _where_, _ns_), ''))
+                except ImportError as _e_:
+                    if 'polars2svg[' in str(_e_):
+                        _missing_extra_ = f'{_where_}: {_e_}'
+                        _runs_.append(_BlockRun(_b_.line, _b_.body, 'skipped', None, str(_e_)))
+                    else:
+                        _runs_.append(_BlockRun(_b_.line, _b_.body, 'failed', None,
+                                                f'ImportError: {_e_}'))
+                except NameError as _e_:
+                    if _missing_extra_ is not None:
+                        _runs_.append(_BlockRun(_b_.line, _b_.body, 'skipped', None,
+                                                f'{_e_}, after {_missing_extra_}'))
+                    else:
+                        _runs_.append(_BlockRun(_b_.line, _b_.body, 'failed', None,
+                                                f'NameError: {_e_} -- define it in an earlier '
+                                                f'block on this page (a collapsed '
+                                                f'`??? example "Data for this example"` block '
+                                                f'if it is only set-up)'))
+                except Exception as _e_:
+                    _runs_.append(_BlockRun(_b_.line, _b_.body, 'failed', None,
+                                            f'{type(_e_).__name__}: {_e_}'))
+        finally:
+            os.chdir(_cwd_)
+            random.setstate(_state_)
+            _logger_.setLevel(_level_)
+            _logger_.handlers[:] = _handlers_
+    return tuple(_runs_)
+
+
+def _page_images(page: str) -> list[tuple[int, str, _Block | None]]:
+    """(line, example, the first top-level python block after it) for each image.
+
+    Top-level only: a collapsed data block between the image and its snippet is
+    set-up, not the call the image illustrates.
+    """
+    _md_     = _read(page)
+    _blocks_ = [_b_ for _b_ in _code_blocks(_md_) if not _b_.indented]
+    _images_ = [(_i_, _m_.group(1))
+                for _i_, _line_ in enumerate(_md_.split('\n'), start=1)
+                for _m_ in [re.search(r'!\[[^\]]*\]\(\.\./examples/([A-Za-z0-9_.\-]+\.svg)\)', _line_)]
+                if _m_ is not None]
+    _out_: list[tuple[int, str, _Block | None]] = []
+    for _k_, (_line_, _name_) in enumerate(_images_):
+        _until_ = _images_[_k_ + 1][0] if _k_ + 1 < len(_images_) else 10 ** 9
+        _out_.append((_line_, _name_, next((_b_ for _b_ in _blocks_ if _line_ < _b_.line < _until_), None)))
+    return _out_
 
 
 # --------------------------------------------------------------------------- 1. current
@@ -337,70 +419,9 @@ class TestExampleSetIsClosed(unittest.TestCase):
         )
 
 
-# --------------------------------------------------------------------------- 3. snippets
+# --------------------------------------------------------------------------- 3. runs
 
-class TestSnippetMatchesItsImage(unittest.TestCase):
-    """The python block after each image on a component page makes the image's calls."""
-
-    _IMAGE_ = re.compile(r'!\[[^\]]*\]\(\.\./examples/([A-Za-z0-9_.\-]+\.svg)\)')
-
-    def _page_images(self, page: str) -> list[tuple[int, str, str | None]]:
-        """(line, example, the first python block after it or None) for each image."""
-        _md_     = _read(page)
-        _blocks_ = _code_blocks(_md_)
-        _images_ = [(_i_, _m_.group(1))
-                    for _i_, _line_ in enumerate(_md_.split('\n'), start=1)
-                    for _m_ in [self._IMAGE_.search(_line_)] if _m_ is not None]
-        _out_: list[tuple[int, str, str | None]] = []
-        for _k_, (_line_, _name_) in enumerate(_images_):
-            _until_ = _images_[_k_ + 1][0] if _k_ + 1 < len(_images_) else 10 ** 9
-            _body_  = next((_b_ for _l_, _b_ in _blocks_ if _line_ < _l_ < _until_), None)
-            _out_.append((_line_, _name_, _body_))
-        return _out_
-
-    def test_component_page_snippets_match_their_generators(self) -> None:
-        _components_ = frozenset(Polars2SVG()._COMPONENT_KWARGS_)
-        _pages_ = [_p_ for _p_ in _pages()
-                   if _p_.startswith('components' + os.sep) and not _p_.endswith('index.md')]
-        self.assertGreater(len(_pages_), 0, 'no component pages found under docs/components/')
-
-        _compared_ = 0
-        for _page_ in _pages_:
-            for _line_, _name_, _body_ in self._page_images(_page_):
-                with self.subTest(image=f'docs/{_page_}:{_line_} {_name_}'):
-                    self.assertIsNotNone(_body_, f'no python block follows {_name_} on docs/{_page_}')
-                    assert _body_ is not None
-                    self.assertIn(_name_, _examples(), f'{_name_} has no generator')
-                    _maker_  = _examples()[_name_]
-                    _source_ = textwrap.dedent(inspect.getsource(_maker_))
-                    _gen_    = _component_calls(ast.parse(_source_), _components_)
-                    _shown_  = _component_calls(ast.parse(_body_), _components_)
-
-                    for _kw_ in _GENERATOR_ONLY_KWARGS_.get(_name_, {}):
-                        self.assertTrue(any(_kw_ in _c_[2] for _c_ in _gen_),
-                                        f'_GENERATOR_ONLY_KWARGS_ lists {_kw_}= for {_name_}, '
-                                        f'but {_maker_.__name__} no longer passes it')
-                        self.assertFalse(any(_kw_ in _c_[2] for _c_ in _shown_),
-                                         f'_GENERATOR_ONLY_KWARGS_ lists {_kw_}= for {_name_}, '
-                                         f'but the page shows it now: drop the entry')
-                    _dropped_ = set(_GENERATOR_ONLY_KWARGS_.get(_name_, {}))
-                    _gen_ = [(_m_, _a_, {_k_: _v_ for _k_, _v_ in _kw_.items() if _k_ not in _dropped_})
-                             for _m_, _a_, _kw_ in _gen_]
-
-                    self.assertGreater(len(_gen_), 0, f'{_maker_.__name__} makes no p2s component call')
-                    self.assertEqual(
-                        _shown_, _gen_,
-                        f'the code beside {_name_} on docs/{_page_} is not the code that drew '
-                        f'it ({_maker_.__name__} in docs/gen_examples.py). Make the two calls '
-                        f'agree, then run `{_REGENERATE_}`.',
-                    )
-                    _compared_ += 1
-        self.assertGreater(_compared_, 0, 'no example image on a component page was compared')
-
-
-# --------------------------------------------------------------------------- 4. blocks
-
-class TestCodeBlocks(unittest.TestCase):
+class TestEveryBlockRuns(unittest.TestCase):
 
     def test_every_python_block_parses(self) -> None:
         _n_ = 0
@@ -413,62 +434,98 @@ class TestCodeBlocks(unittest.TestCase):
             _n_ += 1
         self.assertGreater(_n_, 0, 'no ```python blocks found under docs/')
 
-    def test_self_contained_blocks_execute(self) -> None:
-        """Run every block that needs nothing beyond the page set-up names.
+    def test_every_python_block_executes(self) -> None:
+        _ran_, _skipped_ = 0, []
+        for _page_ in _pages():
+            for _run_ in _run_page(_page_):
+                _where_ = f'docs/{_page_}:{_run_.line}'
+                with self.subTest(block=_where_):
+                    if _run_.status == 'failed':
+                        self.fail(f'{_where_} -- a documented snippet raised {_run_.detail}\n\n'
+                                  f'The block was:\n{_run_.body}')
+                    elif _run_.status == 'skipped':
+                        _skipped_.append(f'{_where_} ({_run_.detail})')
+                    else:
+                        _ran_ += 1
+        self.assertGreater(_ran_, 0, f'no docs block ran; skipped: {_skipped_}')
 
-        Each runs in a fresh namespace holding only `p2s` and `pl`, from a
-        temporary working directory, so a block cannot lean on another's leftovers
-        and a block that writes a file writes it somewhere disposable.
+
+# --------------------------------------------------------------------------- 4. snippets
+
+class TestSnippetDrawsItsImage(unittest.TestCase):
+    """The python block after each image on a component page draws that image."""
+
+    def test_snippet_makes_the_generators_calls(self) -> None:
+        _components_ = frozenset(Polars2SVG()._COMPONENT_KWARGS_)
+        self.assertGreater(len(_component_pages()), 0, 'no component pages found under docs/components/')
+        _compared_ = 0
+        for _page_ in _component_pages():
+            for _line_, _name_, _block_ in _page_images(_page_):
+                with self.subTest(image=f'docs/{_page_}:{_line_} {_name_}'):
+                    self.assertIsNotNone(_block_, f'no python block follows {_name_} on docs/{_page_}')
+                    assert _block_ is not None
+                    self.assertIn(_name_, _examples(), f'{_name_} has no generator')
+                    _maker_  = _examples()[_name_]
+                    _source_ = textwrap.dedent(inspect.getsource(_maker_))
+                    _gen_    = _component_calls(ast.parse(_source_), _components_)
+                    _shown_  = _component_calls(ast.parse(_block_.body), _components_)
+                    self.assertGreater(len(_gen_), 0, f'{_maker_.__name__} makes no p2s component call')
+                    self.assertEqual(
+                        _shown_, _gen_,
+                        f'the code beside {_name_} on docs/{_page_} is not the code that drew '
+                        f'it ({_maker_.__name__} in docs/gen_examples.py). Make the two calls '
+                        f'agree, then run `{_REGENERATE_}`.',
+                    )
+                    _compared_ += 1
+        self.assertGreater(_compared_, 0, 'no example image on a component page was compared')
+
+    def test_running_the_page_draws_the_committed_image(self) -> None:
+        """The page, run top to bottom, reproduces the SVG it shows.
+
+        This is what makes the data blocks honest: the call check above cannot see
+        a data block that builds different rows from the generator's.
         """
-        _ran_:       list[str] = []
-        _fragments_: list[str] = []
-        _skipped_:   list[str] = []
-        _logger_ = logging.getLogger(_LOGGER_NAME_)
-        _cwd_    = os.getcwd()
-        with tempfile.TemporaryDirectory() as _tmp_:
-            os.chdir(_tmp_)
-            try:
-                for _page_, _line_, _body_ in _all_blocks():
-                    _where_ = f'docs/{_page_}:{_line_}'
-                    _tree_  = ast.parse(_body_)
-                    _needs_ = _free_names(_tree_) - _PAGE_SETUP_NAMES_
-                    if _needs_:
-                        _fragments_.append(f'{_where_} needs {sorted(_needs_)}')
-                        continue
-                    _ns_: dict[str, Any] = {'__name__': '__docs__', 'p2s': Polars2SVG(), 'pl': pl}
-                    # count-color.md's block configures the package logger; put it back
-                    # so the rest of the suite is not left logging at INFO to stderr.
-                    _level_, _handlers_ = _logger_.level, list(_logger_.handlers)
-                    try:
-                        exec(compile(_tree_, _where_, 'exec'), _ns_)
-                        _ran_.append(_where_)
-                    except ImportError as _e_:
-                        # Same rule as test_readme.py: only the package's own "install
-                        # the extra" error is a skip; any other ImportError is a bug.
-                        if 'polars2svg[' not in str(_e_):
-                            raise
-                        _skipped_.append(f'{_where_} ({_e_})')
-                    except Exception as _e_:
-                        self.fail(f'{_where_} -- a documented snippet raised '
-                                  f'{type(_e_).__name__}: {_e_}\n\nThe block was:\n{_body_}')
-                    finally:
-                        _logger_.setLevel(_level_)
-                        _logger_.handlers[:] = _handlers_
-            finally:
-                os.chdir(_cwd_)
+        _compared_ = 0
+        for _page_ in _component_pages():
+            _runs_ = {_r_.line: _r_ for _r_ in _run_page(_page_)}
+            for _line_, _name_, _block_ in _page_images(_page_):
+                with self.subTest(image=f'docs/{_page_}:{_line_} {_name_}'):
+                    self.assertIsNotNone(_block_, f'no python block follows {_name_} on docs/{_page_}')
+                    assert _block_ is not None
+                    _run_ = _runs_[_block_.line]
+                    if _run_.status == 'skipped':
+                        self.skipTest(_run_.detail)
+                    self.assertEqual(_run_.status, 'ran',
+                                     f'docs/{_page_}:{_block_.line} did not run: {_run_.detail}')
+                    _svg_ = getattr(_run_.value, 'svg', None)
+                    self.assertIsInstance(_svg_, str,
+                                          f'docs/{_page_}:{_block_.line} does not end in the '
+                                          f'component call that draws {_name_}')
+                    assert isinstance(_svg_, str)
+                    with open(os.path.join(_EXAMPLES_, _name_), encoding='utf-8') as _f_:
+                        _committed_ = _f_.read()
+                    _a_, _b_ = _without_root_id(_committed_), _without_root_id(_svg_)
+                    self.assertTrue(
+                        _a_ == _b_,
+                        f'docs/{_page_}, run top to bottom, does not draw {_name_}: its data '
+                        f'block or its call differs from {_examples()[_name_].__name__} in '
+                        f'docs/gen_examples.py.\n{_first_difference(_a_, _b_)}',
+                    )
+                    _compared_ += 1
+        self.assertGreater(_compared_, 0, 'no example image on a component page was compared')
 
-        self.assertGreaterEqual(
-            len(_ran_) + len(_skipped_), _MIN_EXECUTED_BLOCKS_,
-            f'only {len(_ran_)} docs block(s) ran ({_ran_}); the rest were classed as '
-            f'fragments:\n  ' + '\n  '.join(_fragments_),
-        )
-        self.assertGreater(len(_ran_), 0, f'every runnable docs block was skipped: {_skipped_}')
+
+# --------------------------------------------------------------------------- 5. names
+
+class TestNamesResolve(unittest.TestCase):
 
     def test_calls_pass_only_accepted_arguments(self) -> None:
-        """A renamed or removed parameter fails here, fragment or not.
+        """A renamed or removed parameter fails here with a precise message.
 
-        Covers `p2s.<name>(...)` and calls of names imported from polars2svg
-        (`FlowFieldBackground(...)`, `assertOutputContract(...)`).
+        Execution would catch most of these too, but it reports the first one per
+        block, after any data error, and not at all for a block skipped for a
+        missing extra.  Covers `p2s.<name>(...)` and calls of names imported from
+        polars2svg (`FlowFieldBackground(...)`, `assertOutputContract(...)`).
         """
         import polars2svg
         _p2s_        = Polars2SVG()
@@ -505,6 +562,19 @@ class TestCodeBlocks(unittest.TestCase):
         self.assertEqual(_problems_, [], 'docs code passes arguments the API does not accept')
         self.assertGreater(_checked_, 0, 'no p2s calls found in the docs code blocks')
 
+    def test_p2s_names_resolve(self) -> None:
+        """Every `p2s.<name>` on the site exists, in prose as well as code."""
+        _p2s_ = Polars2SVG()
+        _missing_: dict[str, list[str]] = {}
+        _seen_ = 0
+        for _page_ in _pages():
+            for _name_ in sorted(set(re.findall(r'\bp2s\.([A-Za-z_][A-Za-z0-9_]*)', _read(_page_)))):
+                _seen_ += 1
+                if not hasattr(_p2s_, _name_):
+                    _missing_.setdefault(_name_, []).append(f'docs/{_page_}')
+        self.assertEqual(_missing_, {}, 'the docs name p2s.<name> that a Polars2SVG instance does not have')
+        self.assertGreater(_seen_, 0, 'no p2s.<name> mentions found under docs/')
+
     def test_imports_from_the_package_resolve(self) -> None:
         """Every `from polars2svg import X` in a docs block names a real export.
 
@@ -522,19 +592,6 @@ class TestCodeBlocks(unittest.TestCase):
                     _bad_.append(f'docs/{_page_}:{_line_} imports {_name_}')
         self.assertEqual(_bad_, [], 'the docs import names polars2svg does not export')
         self.assertGreater(_seen_, 0, 'no `from polars2svg import` lines found in the docs blocks')
-
-    def test_p2s_names_resolve(self) -> None:
-        """Every `p2s.<name>` on the site exists, in prose as well as code."""
-        _p2s_ = Polars2SVG()
-        _missing_: dict[str, list[str]] = {}
-        _seen_ = 0
-        for _page_ in _pages():
-            for _name_ in sorted(set(re.findall(r'\bp2s\.([A-Za-z_][A-Za-z0-9_]*)', _read(_page_)))):
-                _seen_ += 1
-                if not hasattr(_p2s_, _name_):
-                    _missing_.setdefault(_name_, []).append(f'docs/{_page_}')
-        self.assertEqual(_missing_, {}, 'the docs name p2s.<name> that a Polars2SVG instance does not have')
-        self.assertGreater(_seen_, 0, 'no p2s.<name> mentions found under docs/')
 
     def test_api_directives_name_exported_objects(self) -> None:
         """Each `::: polars2svg.<name>` in api.md is bound in polars2svg/__init__.py.

@@ -6,6 +6,18 @@ time spec is accepted (`timep`'s `time=`, `smallp`'s `cycle_by`, …).
 
 ## `p2s.tField(column, enum)`
 
+??? example "Data for the examples on this page"
+
+    ```python
+    import random
+    from datetime import datetime, timedelta
+
+    random.seed(5)
+    start = datetime(2026, 1, 1)
+    df = pl.DataFrame({"timestamp": [start + timedelta(minutes=random.randint(0, 365 * 24 * 60))
+                                     for _ in range(2000)]})
+    ```
+
 ```python
 p2s.timep(df, p2s.tField("timestamp", p2s.PT_DoWp))    # counts by day-of-week
 ```

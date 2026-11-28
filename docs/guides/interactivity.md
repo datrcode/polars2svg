@@ -7,6 +7,21 @@ Every component has a linked, interactive variant — `xypi`, `histopi`,
 Each one **wraps a component you have already built**, rather than taking the
 DataFrame again:
 
+??? example "Data for the examples on this page"
+
+    ```python
+    from datetime import datetime, timedelta
+
+    df = pl.DataFrame({
+        "x":         [1, 2, 3, 4, 5, 6, 7, 8],
+        "y":         [3, 1, 4, 1, 5, 9, 2, 6],
+        "group":     ["a", "b", "a", "b", "a", "b", "a", "b"],
+        "timestamp": [datetime(2026, 3, 2) + timedelta(days=i) for i in range(8)],
+        "src":       ["web", "web", "api", "api", "api", "worker", "worker", "cache"],
+        "dst":       ["api", "cdn", "db", "auth", "cache", "db", "queue", "db"],
+    })
+    ```
+
 ```python
 xyp = p2s.xyp(df, "x", "y", color="group")   # the static component
 p2s.xypi(xyp)                                # the interactive view of it

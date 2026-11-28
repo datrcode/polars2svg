@@ -55,6 +55,16 @@ comes out visibly squashed.
 | `'geo'` | `x` is degrees longitude, `y` is degrees latitude. |
 | a positive number | pixels-per-y-unit / pixels-per-x-unit, as in matplotlib's `set_aspect()`. |
 
+??? example "Data for this example"
+
+    ```python
+    df = pl.DataFrame({
+        "city": ["Lisbon", "Madrid", "Paris", "Berlin", "Rome", "Oslo"],
+        "lon":  [-9.14, -3.70, 2.35, 13.40, 12.50, 10.75],
+        "lat":  [38.72, 40.42, 48.86, 52.52, 41.90, 59.91],
+    })
+    ```
+
 ```python
 p2s.xyp(df, "lon", "lat", aspect="geo", wxh=(600, 400))
 ```

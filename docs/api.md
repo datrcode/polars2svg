@@ -58,7 +58,9 @@ flags a misspelled parameter at the call site and editors complete the parameter
 are exported so you can annotate a kwargs dict of your own and pass it with `**`:
 
 ```python
-opts: p2s.XYpKwargs = {'dot_size': 6, 'wxh': (400, 300)}
+from polars2svg import XYpKwargs
+
+opts: XYpKwargs = {'dot_size': 6, 'wxh': (400, 300)}
 p2s.xyp(df, 'x', 'y', **opts)
 ```
 

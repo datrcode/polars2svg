@@ -1,37 +1,37 @@
 #!/usr/bin/env python
 """Regenerate the rendered SVG examples in docs/examples/.
 
-The docs site is built from static, committed SVGs so the GitHub Pages build
-does not need polars2svg installed (the package source lives in a separate
-private repo until it is published to PyPI). Run this locally against a
-checkout that has polars2svg installed, then commit the changed SVGs:
+The docs site is built from these committed SVGs, so the GitHub Pages build does
+not need polars2svg installed. After a change that alters rendering, run this
+from the repo root and commit the changed SVGs:
 
-    /Users/user/repos/polars2svg/.venv/bin/python docs/gen_examples.py
+    .venv/bin/python docs/gen_examples.py
 
-All data is generated from fixed seeds, so re-running reproduces the same
-charts (font metrics permitting) and the docs build stays reproducible.
+Each function below draws exactly one example and returns its SVG; EXAMPLES maps
+the file name to the function. tests/test_docs.py renders every example again and
+fails when a committed SVG no longer matches, and it checks that the code shown
+beside each image on its component page makes the same calls as the function
+that drew it. Keep the two in step: change a call here, change it on the page.
+
+All data comes from fixed seeds and literal values, so a re-run reproduces the
+same SVGs byte for byte. Every function seeds the global random module first, even
+one whose data is all literals: some components draw the root <svg id> from it, so
+an unseeded example would depend on whatever ran before it.
 """
 import os
 import random
+from collections.abc import Callable
 from datetime import datetime, timedelta
 
-import networkx as nx
 import polars as pl
 from polars2svg import Polars2SVG
 
-EXAMPLES_DIR = os.path.join(os.path.dirname(__file__), "examples")
+EXAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
 
 p2s = Polars2SVG()
 
 
-def save(component, name):
-    path = os.path.join(EXAMPLES_DIR, name)
-    with open(path, "w") as f:
-        f.write(component.svg)
-    print(f"saved {path}")
-
-
-def make_xyp():
+def make_xyp_scatter() -> str:
     random.seed(7)
     n = 120
     df = pl.DataFrame({
@@ -39,11 +39,10 @@ def make_xyp():
         "y":     [random.gauss(0, 1) for _ in range(n)],
         "group": [random.choice(["alpha", "beta", "gamma"]) for _ in range(n)],
     })
-    save(p2s.xyp(df, "x", "y", color="group", dot_size=5, wxh=(400, 300), legend=True),
-         "xyp_scatter.svg")
+    return p2s.xyp(df, "x", "y", color="group", dot_size=5, wxh=(400, 300), legend=True).svg
 
 
-def make_histop():
+def make_histop_bars() -> str:
     random.seed(11)
     endpoints = ["/api/search", "/api/login", "/api/items", "/api/cart",
                  "/api/checkout", "/api/profile", "/static/js", "/static/css"]
@@ -56,12 +55,11 @@ def make_histop():
                        "bytes":    [r[1] for r in rows]})
     # bar length = byte volume, bar color = raw row count: the two encodings
     # are orthogonal (see the count=/color= guide)
-    save(p2s.histop(df, "endpoint", count="bytes", color=p2s.CROW_MAGNITUDEp,
-                    wxh=(420, 220), legend=True),
-         "histop_bars.svg")
+    return p2s.histop(df, "endpoint", count="bytes", color=p2s.CROW_MAGNITUDEp,
+                      wxh=(420, 220), legend=True).svg
 
 
-def make_timep():
+def _timep_df() -> pl.DataFrame:
     random.seed(13)
     base = datetime(2026, 3, 2)  # a Monday
     dow_weight = [6, 5, 5, 6, 8, 3, 2]  # busier weekdays, quiet weekend
@@ -70,23 +68,47 @@ def make_timep():
         t0 = base + timedelta(days=day)
         for _ in range(random.randint(0, dow_weight[t0.weekday()] * 3)):
             ts.append(t0 + timedelta(minutes=random.randint(0, 24 * 60 - 1)))
-    df = pl.DataFrame({"timestamp": ts})
-    save(p2s.timep(df, "timestamp", wxh=(420, 200)), "timep_linear.svg")
-    save(p2s.timep(df, p2s.tField("timestamp", p2s.PT_DoWp), wxh=(420, 200)),
-         "timep_periodic.svg")
+    return pl.DataFrame({"timestamp": ts})
 
 
-def make_piep():
+def make_timep_linear() -> str:
+    df = _timep_df()
+    return p2s.timep(df, "timestamp", wxh=(420, 200)).svg
+
+
+def make_timep_periodic() -> str:
+    df = _timep_df()
+    return p2s.timep(df, p2s.tField("timestamp", p2s.PT_DoWp), wxh=(420, 200)).svg
+
+
+def make_piep_donut() -> str:
     random.seed(17)
     share = {"solar": 34, "wind": 27, "hydro": 18, "nuclear": 13, "gas": 8}
-    rows = [k for k, v in share.items() for _ in range(v)]
-    df = pl.DataFrame({"source": rows})
-    save(p2s.piep(df, "source", style=p2s.DONUTp, draw_labels=True,
-                  color="source", wxh=(320, 320)),
-         "piep_donut.svg")
+    df = pl.DataFrame({"source": [k for k, v in share.items() for _ in range(v)]})
+    return p2s.piep(df, "source", style=p2s.DONUTp, draw_labels=True,
+                    color="source", wxh=(320, 320)).svg
 
 
-def make_linkp():
+# Node positions for the linkp example. Without pos= linkp lays the graph out itself,
+# and that layout is not reproducible between processes. These are the values
+# nx.spring_layout(nx.Graph(edges), seed=3) returned (networkx 3.7), written out as
+# literals so that the image does not move when networkx changes its layout code. The
+# README gallery's linkp_network.png (docs/generate_images.py) still calls spring_layout.
+LINKP_POS = {
+    "api":    (-0.20470976906259764,  0.034561200368840146),
+    "auth":   ( 0.04861417557191585,  0.1946691429375462),
+    "db":     ( 0.21594245409998156, -0.04507497005807223),
+    "cache":  ( 0.012148457333671621, -0.21488949559288792),
+    "web":    (-0.5939392003284791,  -0.0161959801010045),
+    "cdn":    (-0.8268421635443807,   0.15842175387689802),
+    "worker": ( 0.6604041520901249,  -0.005137216210998843),
+    "queue":  ( 1.0,                  0.016868893233501166),
+    "mobile": (-0.5446773835185961,   0.23328422141011299),
+    "report": ( 0.23305927735835896, -0.35650754986393557),
+}
+
+
+def make_linkp_network() -> str:
     random.seed(19)
     edges = [
         ("api", "auth"), ("api", "db"), ("api", "cache"), ("auth", "db"),
@@ -104,17 +126,13 @@ def make_linkp():
         "dst":  [b for _, b in edges],
         "tier": [tier[a] for a, _ in edges],
     })
-    # Explicit positions: without pos= linkp places nodes with random.random() in an
-    # order that varies between processes, so random.seed() alone does not pin it.
-    pos = nx.spring_layout(nx.Graph(edges), seed=3)
-    save(p2s.linkp(df, [("src", "dst")], pos={n: (float(x), float(y)) for n, (x, y) in pos.items()},
-                   node_color="tier", color="tier",
-                   node_size="medium", draw_node_labels=True, wxh=(400, 360),
-                   legend=True),
-         "linkp_network.svg")
+    return p2s.linkp(df, [("src", "dst")], pos=LINKP_POS, node_color="tier", color="tier",
+                     node_size="medium", draw_node_labels=True, wxh=(400, 360),
+                     legend=True).svg
 
 
-def make_chordp():
+def make_chordp_flows() -> str:
+    random.seed(31)
     flows = [
         ("North", "South", 8.0), ("North", "East", 5.0), ("North", "West", 3.0),
         ("South", "East", 6.0), ("South", "West", 4.0), ("East", "West", 7.0),
@@ -125,13 +143,12 @@ def make_chordp():
         "to":     [b for _, b, _ in flows],
         "weight": [w for _, _, w in flows],
     })
-    save(p2s.chordp(df, [("fm", "to")], count="weight", node_size="vary",
-                    link_size="vary", color="fm",
-                    node_color=p2s.COLOR_BY_NODE_NAME, wxh=(360, 360)),
-         "chordp_flows.svg")
+    return p2s.chordp(df, [("fm", "to")], count="weight", node_size="vary",
+                      link_size="vary", color="fm",
+                      node_color=p2s.COLOR_BY_NODE_NAME, wxh=(360, 360)).svg
 
 
-def make_spreadlinesp():
+def make_spreadlinesp_ego() -> str:
     random.seed(23)
     others = ["bob", "carol", "dave", "erin", "frank", "grace", "heidi"]
     base = datetime(2026, 4, 6)
@@ -149,12 +166,11 @@ def make_spreadlinesp():
         "dst": [r[1] for r in rows],
         "ts":  [r[2] for r in rows],
     })
-    save(p2s.spreadlinesp(df, [("src", "dst")], ego="alice", time="ts",
-                          wxh=(520, 260)),
-         "spreadlinesp_ego.svg")
+    return p2s.spreadlinesp(df, [("src", "dst")], ego="alice", time="ts",
+                            wxh=(520, 260)).svg
 
 
-def make_smallp():
+def make_smallp_facets() -> str:
     random.seed(29)
     n = 400
     centers = {"north": (0, 0), "south": (2, 1), "east": (-1, 2), "west": (1, -2)}
@@ -166,21 +182,39 @@ def make_smallp():
     })
     tmpl = p2s.xyp(x="x", y="y", dot_size=2, wxh=(190, 140),
                    sm_shared={p2s.SM_X, p2s.SM_Y})
-    save(p2s.smallp(df, tmpl, "region", wxh=(420, 340)), "smallp_facets.svg")
+    return p2s.smallp(df, tmpl, "region", wxh=(420, 340)).svg
 
 
-MAKERS = [make_xyp, make_histop, make_timep, make_piep, make_linkp,
-          make_chordp, make_spreadlinesp, make_smallp]
+EXAMPLES: dict[str, Callable[[], str]] = {
+    "xyp_scatter.svg":      make_xyp_scatter,
+    "histop_bars.svg":      make_histop_bars,
+    "timep_linear.svg":     make_timep_linear,
+    "timep_periodic.svg":   make_timep_periodic,
+    "piep_donut.svg":       make_piep_donut,
+    "linkp_network.svg":    make_linkp_network,
+    "chordp_flows.svg":     make_chordp_flows,
+    "spreadlinesp_ego.svg": make_spreadlinesp_ego,
+    "smallp_facets.svg":    make_smallp_facets,
+}
 
-if __name__ == "__main__":
+
+def main() -> None:
     os.makedirs(EXAMPLES_DIR, exist_ok=True)
     failures = []
-    for maker in MAKERS:
+    for name, maker in EXAMPLES.items():
         try:
-            maker()
+            svg = maker()
         except Exception as e:
-            failures.append((maker.__name__, e))
-            print(f"FAILED {maker.__name__}: {e!r}")
+            failures.append(name)
+            print(f"FAILED {name}: {e!r}")
+            continue
+        path = os.path.join(EXAMPLES_DIR, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(svg)
+        print(f"saved {path}")
     if failures:
-        raise SystemExit(f"{len(failures)} maker(s) failed: "
-                         f"{[name for name, _ in failures]}")
+        raise SystemExit(f"{len(failures)} example(s) failed: {failures}")
+
+
+if __name__ == "__main__":
+    main()

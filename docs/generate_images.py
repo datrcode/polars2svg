@@ -2,9 +2,9 @@
 """Regenerate the README gallery images in docs/images/.
 
 polars2svg renders to SVG. PyPI does not render SVG in READMEs (and strips it),
-so the landing-page gallery needs PNGs. svglib (the dev-only rasterizer used by
-the golden-image tests) silently drops the plot marks, so these PNGs are produced
-by a headless Chrome screenshot of the SVG at 2x device scale for crisp output.
+so the landing-page gallery needs PNGs. These are a headless Chrome screenshot of
+the SVG at 2x device scale, for crisp output; svglib, the golden-image rasterizer
+when this was written, silently dropped the plot marks.
 
 Usage:
     .venv/bin/python docs/generate_images.py

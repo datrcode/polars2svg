@@ -28,12 +28,14 @@ violation by construction.
 ## Using it
 
 ```python
+from polars2svg import assertOutputContract, checkOutputContract
+
 svg = p2s.xyp(df, "x", "y").svg
 
-p2s.assertOutputContract(svg)   # raises OutputContractError on the first violation
-                                # -> this is the line to put in front of a response
+assertOutputContract(svg)   # raises OutputContractError on the first violation
+                            # -> this is the line to put in front of a response
 
-for v in p2s.checkOutputContract(svg):   # or inspect them yourself
+for v in checkOutputContract(svg):   # or inspect them yourself
     print(v)
 ```
 

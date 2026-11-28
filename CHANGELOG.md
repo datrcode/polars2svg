@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rebuilt on the component in stages, so code that read it while a render was running on
   another thread could see a half-built table. linkpi renders on a worker thread when
   links are drawn as a flow map.
+- **Docs site: four code samples raised `AttributeError`.** They called `XYpKwargs`,
+  `FlowFieldBackground`, `assertOutputContract` and `checkOutputContract` as attributes
+  of a `Polars2SVG` instance (`p2s.…`). Those are package-level names, and the pages
+  now import them from `polars2svg`, as the README does. The xyp, smallp and chordp
+  example images showed an older rendering and have been regenerated.
 
 ## [0.7.0] — 2026-11-28
 

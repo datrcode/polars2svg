@@ -11,12 +11,13 @@ images returning 404 from the public repo.
 Two properties of this project make that failure mode structural rather than
 unlucky, and both shape the checks below:
 
-1. **README.md is ported byte-identical from `_dev` to production, while `docs/`
-   deliberately is not** (see ``tools/diff_packaging_prod.sh``).  So a path that
-   resolves here can still 404 on PyPI, and a claim can be true in one repo and
-   false in the other.  ``TestReadmeAssetsResolve`` therefore checks paths against
-   *the repo it is running in*, which is the point: it has to fail in production
-   for production's missing images to be visible at all.
+1. **The two repos can disagree about what exists.**  README.md and docs/ are both
+   ported byte-identical from `_dev` to production now (see
+   ``tools/diff_packaging_prod.sh``), but docs/ was not until 2026-11-28, and a
+   port can still be partial.  So a path that resolves here can still 404 on PyPI.
+   ``TestReadmeAssetsResolve`` therefore checks paths against *the repo it is
+   running in*, which is the point: it has to fail in production for production's
+   missing images to be visible at all.
 2. **Only production runs CI.**  Anything these tests are meant to catch on the
    public side is caught after the port, not before, so the failure messages name
    the fix rather than just the mismatch.
@@ -237,9 +238,9 @@ class TestReadmeApiNamesResolve(unittest.TestCase):
 class TestReadmeAssetsResolve(unittest.TestCase):
     """Every path the page points at exists *in this repo*.
 
-    Deliberately repo-relative.  README.md is ported byte-identical to production
-    while docs/ is not, so this failing in one repo and passing in the other is
-    the signal, not a false alarm.
+    Deliberately repo-relative.  A port that carries README.md but not the files it
+    points at fails here in one repo and passes in the other, and that difference
+    is the signal, not a false alarm.
     """
 
     def _links(self) -> list[str]:
@@ -270,9 +271,9 @@ class TestReadmeAssetsResolve(unittest.TestCase):
 
         They are absolute raw.githubusercontent.com URLs pointing into this
         project's own default branch, so the file has to be committed *here* for
-        the tag to render on GitHub and on the PyPI project page.  It was not:
-        docs/images/ has never existed in the public repo, and all three hero
-        images returned 404 from PyPI.
+        the tag to render on GitHub and on the PyPI project page.  It was not at
+        the 2026-09-04 audit: docs/images/ did not exist in the public repo, and
+        all three hero images returned 404 from PyPI.
         """
         _refs_ = re.findall(
             r'https://raw\.githubusercontent\.com/[^/]+/[^/]+/[^/]+/([^"\'\s>]+)',
@@ -284,8 +285,8 @@ class TestReadmeAssetsResolve(unittest.TestCase):
             _missing_, [],
             f'README.md embeds images this repo does not ship: {_missing_}. These '
             'render as broken images on GitHub and on the PyPI project page. '
-            'docs/ is excluded from the dev->prod port (tools/diff_packaging_prod.sh), '
-            'so these files must be committed to production explicitly.',
+            'docs/ is part of the dev->prod port (tools/diff_packaging_prod.sh lists '
+            'it), so commit the files here and port them with the README.',
         )
 
 

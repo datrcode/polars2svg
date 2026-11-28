@@ -22,6 +22,8 @@ df = pl.DataFrame({"src":  [a for a, _ in edges],
                    "dst":  [b for _, b in edges],
                    "tier": [tier[a] for a, _ in edges]})
 
+# Without pos= the nodes get random positions, so your layout will differ from
+# the image above, which passes fixed positions to make it reproducible.
 p2s.linkp(df, [("src", "dst")], node_color="tier", color="tier",
           node_size="medium", draw_node_labels=True, wxh=(400, 360), legend=True)
 ```
@@ -110,7 +112,9 @@ edge records behind them, and returns a `background=` dict showing which way tra
 moves. It is a background producer, not a layout — it moves no nodes:
 
 ```python
-ffb = p2s.FlowFieldBackground(df, [("src", "dst")], pos=pos, k_layers=2)
+from polars2svg import FlowFieldBackground
+
+ffb = FlowFieldBackground(df, [("src", "dst")], pos=pos, k_layers=2)
 p2s.linkp(df, [("src", "dst")], pos, background=ffb.cells())
 ```
 

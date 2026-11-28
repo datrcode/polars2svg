@@ -286,6 +286,34 @@ class TestLinkPInteractive(unittest.TestCase):
                  for _ in range(50)}
         self.assertEqual(len(paths), 1)
 
+    def test_df_node_is_published_whole_during_a_render(self):
+        # Other threads read df_node while a render runs -- renderSVG goes to a worker
+        # under _refreshViewOffloop_, and the browser harness reads it from the test
+        # thread.  Built on self in stages, a reader caught a table with no __first__
+        # (C-linkp-df-node-partial).  __applyColorToDF__ runs mid-build, so whatever
+        # df_node holds at that moment is what a concurrent reader would see: it must
+        # still be the previous render's table, untouched.
+        self.lp.renderSVG()
+        _before_ = self.lp.df_node
+        _seen_: list[pl.DataFrame] = []
+        _real_ = self.lp.__applyColorToDF__
+
+        def _spy_(*args, **kwargs):
+            _seen_.append(self.lp.df_node)
+            return _real_(*args, **kwargs)
+
+        self.lp.__applyColorToDF__ = _spy_
+        try:
+            self.lp.invalidateRender()
+            self.lp.renderSVG()
+        finally:
+            del self.lp.__applyColorToDF__
+        self.assertTrue(_seen_, '__applyColorToDF__ was not called during the render')
+        for _df_ in _seen_:
+            self.assertIs(_df_, _before_)
+        self.assertIsNot(self.lp.df_node, _before_)
+        self.assertIn('__first__', self.lp.df_node.columns)
+
     # -------------------------------------------------------------------------
     # __createPathDescriptionOfSelectedEntities__()
     # -------------------------------------------------------------------------

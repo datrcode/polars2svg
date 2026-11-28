@@ -381,9 +381,14 @@ class InteractivePage:
     def node_screen_xy(self, node: Any) -> tuple[int, int]:
         """Screen (SVG-local) coordinates of a node, from the component's own
         ``df_node``.  Keyed by ``__first__``, which is the *stringified* node id --
-        integer-id graphs included."""
-        _rows_ = self.plot.df_node.filter(
-            self.plot.df_node['__first__'] == str(node))
+        integer-id graphs included.
+
+        ``df_node`` is read **once**: the server re-renders on its own thread, and two
+        reads of the attribute can straddle a render and return two different tables.
+        The component publishes the table in one assignment, so a single read is always
+        a complete one -- the previous render's or the new one's."""
+        _df_node_ = self.plot.df_node
+        _rows_ = _df_node_.filter(_df_node_['__first__'] == str(node))
         if len(_rows_) != 1:
             raise LookupError(f'expected exactly one df_node row for node {node!r}, got {len(_rows_)}')
         return int(_rows_['__sx__'][0]), int(_rows_['__sy__'][0])

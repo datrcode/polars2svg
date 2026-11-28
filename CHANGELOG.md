@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **linkp: `df_node` is replaced in one step at the end of a render.** It used to be
+  rebuilt on the component in stages, so code that read it while a render was running on
+  another thread could see a half-built table. linkpi renders on a worker thread when
+  links are drawn as a flow map.
+
 ## [0.7.0] — 2026-11-28
 
 ### Added

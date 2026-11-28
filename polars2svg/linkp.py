@@ -2363,7 +2363,7 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
                         *_nc_extra_,
                     ).drop_nulls(subset=['__sx__', '__sy__', '__nm__'])
                 )
-        self.df_node = pl.concat(_dfs_, how='diagonal')
+        _df_node_ = pl.concat(_dfs_, how='diagonal')
 
         # For categorical node color: derive __nc_cat__ from either the field values or node name.
         if self._node_color_mode_['kind'] == 'categorical':
@@ -2371,19 +2371,19 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
             if _cat_field_:
                 # Field-based: colorize the field value. Nodes with one unique value get that
                 # value's hash color; nodes with mixed values get background (n_unique > 1).
-                self.df_node = self.df_node.with_columns(
+                _df_node_ = _df_node_.with_columns(
                     self.p2s.colorizeColumnPolarsOperations(_cat_field_).alias('__nc_cat__')
                 )
             else:
                 # COLOR_BY_NODE_NAME: colorize by node name so each node always gets its own color.
-                self.df_node = self.df_node.with_columns(
+                _df_node_ = _df_node_.with_columns(
                     self.p2s.colorizeColumnPolarsOperations('__nm__').alias('__nc_cat__')
                 )
         elif self._node_color_mode_['kind'] == 'cset':
             _cat_field_ = self._node_color_mode_.get('field')
             if _cat_field_:
                 # Cast to String so colorization uses the string representation, matching histop.
-                self.df_node = self.df_node.with_columns(
+                _df_node_ = _df_node_.with_columns(
                     pl.col(_cat_field_).cast(pl.String).alias('__nc_cat__')
                 )
 
@@ -2392,28 +2392,28 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
         _bg_co_  = self.p2s.colorTyped('background', 'default')
         # See the note in gpuDisplayList(): node outlines ride the palette's ink.
         _node_stroke_ = self.p2s.colorTyped('label', 'defaultfg')
-        self.df_node = (
-            self.df_node.group_by(['__sx__', '__sy__'])
-                        .agg(
-                            self.__countAggExpr__() if self.node_size == 'vary' else (pl.len() / 2.0).alias('__count__'),
-                            pl.col('__nm__').unique(),
-                            *_nc_agg_,
-                        )
-                        .with_columns(
-                            pl.col('__nm__').list.len().alias('__nodes__'),
-                            pl.col('__nm__').list.get(0).alias('__first__'),
-                        )
+        _df_node_ = (
+            _df_node_.group_by(['__sx__', '__sy__'])
+                     .agg(
+                         self.__countAggExpr__() if self.node_size == 'vary' else (pl.len() / 2.0).alias('__count__'),
+                         pl.col('__nm__').unique(),
+                         *_nc_agg_,
+                     )
+                     .with_columns(
+                         pl.col('__nm__').list.len().alias('__nodes__'),
+                         pl.col('__nm__').list.get(0).alias('__first__'),
+                     )
         )
         # When the links carry a colour scale of their own, the scale -- the legend's domain,
         # smallp's shared SM_COLOR range -- stays theirs (PLANNING.md §5 C-linkp-two-scales).
-        self.df_node = self.__applyColorToDF__(self.df_node, self._node_color_mode_, 'nc', _bg_co_,
-                                               owns_scale=self._link_color_mode_['kind'] not in self._SCALE_KINDS_)
+        _df_node_ = self.__applyColorToDF__(_df_node_, self._node_color_mode_, 'nc', _bg_co_,
+                                            owns_scale=self._link_color_mode_['kind'] not in self._SCALE_KINDS_)
 
         # Node dict override: apply per-node-name hex colors after grouping (keyed on __first__)
         if isinstance(self.node_color, dict):
             _filled_ = {str(k): (v if isinstance(v, self.p2s.HexColorString) else self.p2s.color(v))
                         for k, v in self.node_color.items()}
-            self.df_node = self.df_node.with_columns(
+            _df_node_ = _df_node_.with_columns(
                 pl.col('__first__').replace_strict(_filled_, default=_bg_co_).alias('__nc_hex__')
             )
 
@@ -2427,12 +2427,12 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
         if self.node_size is None:
             pass
         elif self.node_size == 'vary':
-            self.__warnNegativeVaryCounts__(self.df_node['__count__'], 'node')
+            self.__warnNegativeVaryCounts__(_df_node_['__count__'], 'node')
             _sh_ = self._shared_vary_max_
             _nc_max_ = float(_sh_[1]) if _sh_ is not None and _sh_[1] is not None \
-                       else self.__countMinMax__(self.df_node['__count__'])[1]
+                       else self.__countMinMax__(_df_node_['__count__'])[1]
             self._node_count_max_ = _nc_max_
-            self.df_node = self.df_node.with_columns(
+            _df_node_ = _df_node_.with_columns(
                 self.__varySizeExpr__(self.node_size_range, _nc_max_, area=True).alias('__sz__')
             )
             _str_op_ = [
@@ -2441,10 +2441,10 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
                 pl.lit('" fill="'), pl.col('__nc_hex__'),
                 pl.lit('" />'),
             ]
-            self.df_node = self.df_node.with_columns(pl.concat_str(_str_op_).alias('__node_svg__'))
+            _df_node_ = _df_node_.with_columns(pl.concat_str(_str_op_).alias('__node_svg__'))
             # PLANNING.md S2: emit only the circles the canvas can show.  df_node itself is
             # left whole -- recordsAt() and the GPU path read it.
-            _vis_ = self.df_node.filter(
+            _vis_ = _df_node_.filter(
                 self.__onCanvasExpr__(['__sx__'], ['__sy__'], pad=pl.col('__sz__') + 0.5)
             )
             _raw_svgs_ = sorted(_vis_.drop_nulls(subset=['__node_svg__'])['__node_svg__'].unique())
@@ -2462,7 +2462,7 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
                 pl.lit(f'" r="{_sz_}" fill="'), pl.col('__nc_hex__'),
                 pl.lit('" />'),
             ]
-            _df_singles_ = self.df_node.filter(
+            _df_singles_ = _df_node_.filter(
                 (pl.col('__nodes__') == 1) &
                 self.__onCanvasExpr__(['__sx__'], ['__sy__'], pad=_sz_ + _sw_ / 2.0)
             ).with_columns(
@@ -2481,7 +2481,7 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
             # The cloud glyph is drawn centered on the node: <use> translates a 100x50
             # viewport that the <g> re-centers, so its box is +/-50 x +/-25 (the ink inside
             # that box is only about 20x13, but the cull pads by the box).
-            _df_multis_ = self.df_node.filter(
+            _df_multis_ = _df_node_.filter(
                 (pl.col('__nodes__') > 1) &
                 self.__onCanvasExpr__(['__sx__'], ['__sy__'], pad=50.0, pad_y=25.0)
             ).with_columns(
@@ -2492,6 +2492,14 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
                 self._has_cloud_ = True
                 _svg_strs_.extend([f'<g stroke-width="0.5" opacity="{self.node_opacity}">']
                                    + _multis_svgs_ + ['</g>'])
+
+        # Publish the finished table in one assignment.  It is built in a local because
+        # other threads read df_node while a render is in flight: renderSVG runs on a worker
+        # under _refreshViewOffloop_, and the browser harness reads it from the test thread.
+        # Building it on self in stages exposed intermediate tables -- one with no
+        # __first__ yet failed node_screen_xy() in production CI (PLANNING.md §5
+        # C-linkp-df-node-partial).
+        self.df_node = _df_node_
 
         # Labels (deferred to after main node SVG)
         self._node_label_svg_  = []

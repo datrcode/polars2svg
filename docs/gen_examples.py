@@ -1,14 +1,23 @@
 #!/usr/bin/env python
-"""Regenerate the rendered SVG examples in docs/examples/.
+"""Every rendering the documentation shows, and the script that writes the SVG ones.
 
-The docs site is built from these committed SVGs, so the GitHub Pages build does
-not need polars2svg installed. After a change that alters rendering, run this
-from the repo root and commit the changed SVGs:
+Two tables:
 
-    .venv/bin/python docs/gen_examples.py
+- EXAMPLES -- the docs site's images, docs/examples/*.svg. The site is built from
+  these committed SVGs, so the GitHub Pages build does not need polars2svg
+  installed. After a change that alters rendering, run this from the repo root
+  and commit the changed SVGs:
 
-Each function below draws exactly one example and returns its SVG; EXAMPLES maps
-the file name to the function. tests/test_docs.py renders every example again and
+      .venv/bin/python docs/gen_examples.py
+
+- GALLERY -- the SVGs behind the README's gallery PNGs, docs/images/*.png. PyPI
+  strips SVG from a README, so those are rasterized by docs/generate_images.py,
+  which needs Chrome. Each PNG records svg_sha256() of the SVG it was made from,
+  under PNG_SOURCE_KEY, so tests/test_docs.py can tell a stale PNG without a
+  browser: it re-renders the SVG here and compares hashes.
+
+Each make_* / gallery_* function draws exactly one image and returns its SVG; the
+tables map the file name to the function. tests/test_docs.py renders every example again and
 fails when a committed SVG no longer matches, and it checks that the code shown
 beside each image on its component page makes the same calls as the function
 that drew it. Keep the two in step: change a call here, change it on the page.
@@ -18,6 +27,7 @@ same SVGs byte for byte. Every function seeds the global random module first, ev
 one whose data is all literals: some components draw the root <svg id> from it, so
 an unseeded example would depend on whatever ran before it.
 """
+import hashlib
 import os
 import random
 from collections.abc import Callable
@@ -28,17 +38,32 @@ from polars2svg import Polars2SVG
 
 EXAMPLES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
 
+# The PNG text chunk that docs/generate_images.py writes the source SVG's hash into.
+PNG_SOURCE_KEY = "polars2svg-source-svg-sha256"
+
 p2s = Polars2SVG()
 
 
-def make_xyp_scatter() -> str:
+def svg_sha256(svg: str) -> str:
+    """The hash a gallery PNG records for the SVG it was rasterized from."""
+    return hashlib.sha256(svg.encode("utf-8")).hexdigest()
+
+
+# The data helpers below are shared by an EXAMPLES function and a GALLERY function.
+# Each seeds random itself, so every caller starts from the same state.
+
+def _xyp_df() -> pl.DataFrame:
     random.seed(7)
     n = 120
-    df = pl.DataFrame({
+    return pl.DataFrame({
         "x":     [random.gauss(0, 1) for _ in range(n)],
         "y":     [random.gauss(0, 1) for _ in range(n)],
         "group": [random.choice(["alpha", "beta", "gamma"]) for _ in range(n)],
     })
+
+
+def make_xyp_scatter() -> str:
+    df = _xyp_df()
     return p2s.xyp(df, "x", "y", color="group", dot_size=5, wxh=(400, 300), legend=True).svg
 
 
@@ -93,8 +118,8 @@ def make_piep_donut() -> str:
 # and that layout is not reproducible between processes. These are the values
 # nx.spring_layout(nx.Graph(edges), seed=3) returned (networkx 3.7), written out as
 # literals so that the image does not move when networkx changes its layout code. The
-# linkp page shows the same dict in its collapsed data block. The README gallery's
-# linkp_network.png (docs/generate_images.py) still calls spring_layout.
+# linkp page shows the same dict in its collapsed data block, and the README gallery's
+# linkp_network.png uses it too.
 LINKP_POS = {
     "api":    (-0.20470976906259764,  0.034561200368840146),
     "auth":   ( 0.04861417557191585,  0.1946691429375462),
@@ -109,7 +134,7 @@ LINKP_POS = {
 }
 
 
-def make_linkp_network() -> str:
+def _linkp_df() -> pl.DataFrame:
     random.seed(19)
     edges = [
         ("api", "auth"), ("api", "db"), ("api", "cache"), ("auth", "db"),
@@ -122,29 +147,37 @@ def make_linkp_network() -> str:
         "auth": "service", "worker": "service", "report": "service",
         "db": "data", "cache": "data", "queue": "data",
     }
-    df = pl.DataFrame({
+    return pl.DataFrame({
         "src":  [a for a, _ in edges],
         "dst":  [b for _, b in edges],
         "tier": [tier[a] for a, _ in edges],
     })
+
+
+def make_linkp_network() -> str:
+    df = _linkp_df()
     pos = LINKP_POS
     return p2s.linkp(df, [("src", "dst")], pos=pos, node_color="tier", color="tier",
                      node_size="medium", draw_node_labels=True, wxh=(400, 360),
                      legend=True).svg
 
 
-def make_chordp_flows() -> str:
+def _chordp_df() -> pl.DataFrame:
     random.seed(31)
     flows = [
         ("North", "South", 8.0), ("North", "East", 5.0), ("North", "West", 3.0),
         ("South", "East", 6.0), ("South", "West", 4.0), ("East", "West", 7.0),
         ("West", "North", 5.0), ("East", "North", 2.0), ("South", "North", 4.0),
     ]
-    df = pl.DataFrame({
+    return pl.DataFrame({
         "fm":     [a for a, _, _ in flows],
         "to":     [b for _, b, _ in flows],
         "weight": [w for _, _, w in flows],
     })
+
+
+def make_chordp_flows() -> str:
+    df = _chordp_df()
     return p2s.chordp(df, [("fm", "to")], count="weight", node_size="vary",
                       link_size="vary", color="fm",
                       node_color=p2s.COLOR_BY_NODE_NAME, wxh=(360, 360)).svg
@@ -197,6 +230,34 @@ EXAMPLES: dict[str, Callable[[], str]] = {
     "chordp_flows.svg":     make_chordp_flows,
     "spreadlinesp_ego.svg": make_spreadlinesp_ego,
     "smallp_facets.svg":    make_smallp_facets,
+}
+
+
+# README gallery: the same three charts as the docs examples, sized for a row of
+# three and without legends.
+
+def gallery_xyp_scatter() -> str:
+    df = _xyp_df()
+    return p2s.xyp(df, "x", "y", color="group", dot_size=5, wxh=(360, 300)).svg
+
+
+def gallery_linkp_network() -> str:
+    df = _linkp_df()
+    return p2s.linkp(df, [("src", "dst")], pos=LINKP_POS, node_color="tier", color="tier",
+                     node_size="medium", draw_node_labels=True, wxh=(360, 340)).svg
+
+
+def gallery_chordp_flows() -> str:
+    df = _chordp_df()
+    return p2s.chordp(df, [("fm", "to")], count="weight", node_size="vary",
+                      link_size="vary", color="fm",
+                      node_color=p2s.COLOR_BY_NODE_NAME, wxh=(340, 340)).svg
+
+
+GALLERY: dict[str, Callable[[], str]] = {
+    "xyp_scatter.png":   gallery_xyp_scatter,
+    "linkp_network.png": gallery_linkp_network,
+    "chordp_flows.png":  gallery_chordp_flows,
 }
 
 

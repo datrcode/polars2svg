@@ -9,7 +9,7 @@ drew from the same code, and four code samples called package-level names as
 `p2s.` attributes and raised AttributeError.  The README already had a test
 (test_readme.py); the site had none.
 
-Five properties:
+Six properties:
 
 1. **The committed SVGs are current.**  Every example is rendered again from
    docs/gen_examples.py and compared byte for byte with the file the site
@@ -34,6 +34,13 @@ Five properties:
    imported from polars2svg is one the callee accepts.  Every `p2s.<name>` in
    the prose exists.  Every `from polars2svg import X` and `::: polars2svg.X`
    names something the package exports.
+
+6. **The README gallery PNGs are current.**  They are Chrome screenshots, which
+   CI cannot take, so each PNG records the SHA-256 of the SVG it was made from
+   (docs/generate_images.py writes it).  The SVG is rendered again from
+   gen_examples.GALLERY and its hash compared, which needs no browser.  The
+   check is "this PNG was made from the SVG the package draws today", not a pixel
+   comparison, because the pixels depend on Chrome and the machine.
 
 docs/ is mirrored to production like the rest of the repo
 (tools/diff_packaging_prod.sh lists it), so this test and the SVGs it checks
@@ -65,6 +72,9 @@ _GENERATOR_ = os.path.join(_DOCS_, 'gen_examples.py')
 _INIT_      = os.path.join(_ROOT_, 'polars2svg', '__init__.py')
 
 _REGENERATE_ = '.venv/bin/python docs/gen_examples.py'
+_RASTERIZE_  = '.venv/bin/python docs/generate_images.py'
+_IMAGES_     = os.path.join(_DOCS_, 'images')
+_README_     = os.path.join(_ROOT_, 'README.md')
 
 _LOGGER_NAME_ = 'polars2svg_logger'
 
@@ -83,6 +93,11 @@ def _generator() -> ModuleType:
 
 def _examples() -> dict[str, Callable[[], str]]:
     _table_: dict[str, Callable[[], str]] = _generator().EXAMPLES
+    return _table_
+
+
+def _gallery() -> dict[str, Callable[[], str]]:
+    _table_: dict[str, Callable[[], str]] = _generator().GALLERY
     return _table_
 
 
@@ -377,7 +392,7 @@ class TestExamplesAreCurrent(unittest.TestCase):
         """
         _state_ = random.getstate()
         try:
-            for _name_, _maker_ in _examples().items():
+            for _name_, _maker_ in {**_examples(), **_gallery()}.items():
                 with self.subTest(example=_name_):
                     random.seed(1)
                     _a_ = _maker_()
@@ -389,6 +404,55 @@ class TestExamplesAreCurrent(unittest.TestCase):
                                     f'{_first_difference(_a_, _b_)}')
         finally:
             random.setstate(_state_)
+
+
+# --------------------------------------------------------------------------- 6. gallery
+
+class TestGalleryPngsAreCurrent(unittest.TestCase):
+    """Each README gallery PNG was rasterized from the SVG the package draws today."""
+
+    def test_each_png_records_the_svg_the_package_draws_today(self) -> None:
+        from PIL import Image
+        _gen_ = _generator()
+        _state_ = random.getstate()
+        try:
+            for _name_, _maker_ in _gallery().items():
+                with self.subTest(png=_name_):
+                    random.seed(f'not the generator seed: {_name_}')
+                    _expected_ = _gen_.svg_sha256(_maker_())
+                    _path_ = os.path.join(_IMAGES_, _name_)
+                    self.assertTrue(os.path.exists(_path_),
+                                    f'docs/images/{_name_} is in GALLERY but not committed: '
+                                    f'run `{_RASTERIZE_}` (needs Chrome)')
+                    with Image.open(_path_) as _im_:
+                        _recorded_ = getattr(_im_, 'text', {}).get(_gen_.PNG_SOURCE_KEY)
+                    self.assertIsNotNone(
+                        _recorded_,
+                        f'docs/images/{_name_} carries no {_gen_.PNG_SOURCE_KEY} stamp, so '
+                        f'nothing says what it was made from: run `{_RASTERIZE_}` (needs Chrome)',
+                    )
+                    self.assertEqual(
+                        _recorded_, _expected_,
+                        f'docs/images/{_name_} is stale -- the README (and the PyPI page) '
+                        f'shows a chart the package no longer draws. Run `{_RASTERIZE_}` '
+                        f'on a machine with Chrome, look at the change, and commit it.',
+                    )
+        finally:
+            random.setstate(_state_)
+
+    def test_gallery_set_is_closed(self) -> None:
+        """Every PNG in docs/images/ is generated, and the README shows exactly those."""
+        _generated_ = set(_gallery())
+        _committed_ = {_f_ for _f_ in os.listdir(_IMAGES_) if _f_.endswith('.png')}
+        self.assertEqual(sorted(_committed_ - _generated_), [],
+                         'docs/images/ holds PNGs that GALLERY does not produce, so nothing '
+                         'keeps them current: add them to GALLERY or delete them')
+        with open(_README_, encoding='utf-8') as _f_:
+            _shown_ = set(re.findall(r'docs/images/([A-Za-z0-9_.\-]+\.png)', _f_.read()))
+        self.assertEqual(sorted(_shown_ - _generated_), [],
+                         'README.md shows gallery PNGs that GALLERY does not produce')
+        self.assertEqual(sorted(_generated_ - _shown_), [],
+                         'GALLERY produces PNGs that README.md does not show')
 
 
 # --------------------------------------------------------------------------- 2. closed

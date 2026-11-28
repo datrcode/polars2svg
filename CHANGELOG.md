@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FlowFieldBackground`, `assertOutputContract` and `checkOutputContract` as attributes
   of a `Polars2SVG` instance (`p2s.…`). Those are package-level names, and the pages
   now import them from `polars2svg`, as the README does. The xyp, smallp and chordp
-  example images showed an older rendering and have been regenerated.
+  example images showed an older rendering and have been regenerated, and so has the
+  README's chord-diagram image, which is also the one shown on PyPI.
 
 ## [0.7.0] — 2026-11-28
 

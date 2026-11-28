@@ -9,35 +9,39 @@ when this was written, silently dropped the plot marks.
 Usage:
     .venv/bin/python docs/generate_images.py
 
+The SVGs come from GALLERY in docs/gen_examples.py; this script only rasterizes
+them. Each PNG is stamped with the SHA-256 of the SVG it was made from (a PNG text
+chunk named by gen_examples.PNG_SOURCE_KEY). tests/test_docs.py re-renders the SVG,
+which needs no browser, and fails when the hash no longer matches: the package now
+draws something the README's PNG does not show. Re-run this script then.
+
 Requires Google Chrome installed at the macOS default path (edit CHROME below for
-other platforms). Deterministic: seeds are fixed, so re-running reproduces the
-same images byte-for-similar (Chrome rasterization is stable across runs on a
-given machine).
+other platforms). Chrome's rasterization is stable across runs on one machine, so
+re-running on an unchanged SVG reproduces the same pixels.
 """
 import os
 import re
-import random
-import tempfile
 import subprocess
+import tempfile
 
-import networkx as nx
-import polars as pl
-from polars2svg import Polars2SVG
+from PIL import Image, PngImagePlugin
+
+from gen_examples import GALLERY, PNG_SOURCE_KEY, svg_sha256
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-IMAGES_DIR = os.path.join(os.path.dirname(__file__), "images")
+IMAGES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "images")
 SCALE = 2
 
-p2s = Polars2SVG()
 
-
-def _svg_dims(svg):
+def _svg_dims(svg: str) -> tuple[int, int]:
     w = re.search(r'width="(\d+(?:\.\d+)?)"', svg)
     h = re.search(r'height="(\d+(?:\.\d+)?)"', svg)
+    assert w is not None and h is not None, "SVG has no width/height"
     return int(float(w.group(1))), int(float(h.group(1)))
 
 
-def render_png(svg, name):
+def render_png(svg: str, name: str) -> None:
+    """Screenshot `svg` with headless Chrome into docs/images/<name>, stamped with its hash."""
     w, h = _svg_dims(svg)
     html = (
         '<!doctype html><html><head><meta charset="utf-8">'
@@ -63,70 +67,22 @@ def render_png(svg, name):
         )
     finally:
         os.unlink(html_path)
+
+    # Re-save through Pillow to add the hash. Re-encoding changes the file's bytes,
+    # never its pixels.
+    with Image.open(out) as im:
+        im.load()
+        info = PngImagePlugin.PngInfo()
+        info.add_text(PNG_SOURCE_KEY, svg_sha256(svg))
+        im.save(out, pnginfo=info)
     print(f"saved {out} ({w * SCALE}x{h * SCALE})")
 
 
-def make_xyp():
-    random.seed(7)
-    n = 120
-    df = pl.DataFrame({
-        "x":     [random.gauss(0, 1) for _ in range(n)],
-        "y":     [random.gauss(0, 1) for _ in range(n)],
-        "group": [random.choice(["alpha", "beta", "gamma"]) for _ in range(n)],
-    })
-    render_png(p2s.xyp(df, "x", "y", color="group", dot_size=5, wxh=(360, 300)).svg,
-               "xyp_scatter.png")
-
-
-def make_linkp():
-    edges = [
-        ("api", "auth"), ("api", "db"), ("api", "cache"), ("auth", "db"),
-        ("web", "api"), ("web", "cdn"), ("worker", "db"), ("worker", "queue"),
-        ("queue", "worker"), ("cache", "db"), ("cdn", "web"), ("mobile", "api"),
-        ("mobile", "cdn"), ("report", "db"), ("report", "cache"),
-    ]
-    tier = {
-        "web": "edge", "mobile": "edge", "cdn": "edge", "api": "service",
-        "auth": "service", "worker": "service", "report": "service",
-        "db": "data", "cache": "data", "queue": "data",
-    }
-    df = pl.DataFrame({
-        "src": [a for a, _ in edges],
-        "dst": [b for _, b in edges],
-        "tier": [tier[a] for a, _ in edges],
-    })
-    # Explicit positions: without pos= linkp places nodes with random.random() in an
-    # order that varies between processes, so random.seed() alone does not pin it.
-    pos = nx.spring_layout(nx.Graph(edges), seed=3)
-    render_png(
-        p2s.linkp(df, [("src", "dst")], pos={n: (float(x), float(y)) for n, (x, y) in pos.items()},
-                  node_color="tier", color="tier",
-                  node_size="medium", draw_node_labels=True, wxh=(360, 340)).svg,
-        "linkp_network.png",
-    )
-
-
-def make_chordp():
-    flows = [
-        ("North", "South", 8.0), ("North", "East", 5.0), ("North", "West", 3.0),
-        ("South", "East", 6.0), ("South", "West", 4.0), ("East", "West", 7.0),
-        ("West", "North", 5.0), ("East", "North", 2.0), ("South", "North", 4.0),
-    ]
-    df = pl.DataFrame({
-        "fm":     [a for a, _, _ in flows],
-        "to":     [b for _, b, _ in flows],
-        "weight": [w for _, _, w in flows],
-    })
-    render_png(
-        p2s.chordp(df, [("fm", "to")], count="weight", node_size="vary",
-                   link_size="vary", color="fm",
-                   node_color=p2s.COLOR_BY_NODE_NAME, wxh=(340, 340)).svg,
-        "chordp_flows.png",
-    )
+def main() -> None:
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    for name, maker in GALLERY.items():
+        render_png(maker(), name)
 
 
 if __name__ == "__main__":
-    os.makedirs(IMAGES_DIR, exist_ok=True)
-    make_xyp()
-    make_linkp()
-    make_chordp()
+    main()

@@ -1068,6 +1068,8 @@ class LinkP(P2SComponentColorMixin, P2SBackgroundMixin, ExportMixin):
             raise ValueError(f'LinkP.__validateInput__(): time field "{self._time_field_}" not found in DataFrame{self.p2s.columnSuggestion(self._time_field_, self.df)}')
         if not (self.p2s.dateColumn(self.df, self._time_field_) or self.p2s.dateTimeColumn(self.df, self._time_field_)):
             raise ValueError(f'LinkP.__validateInput__(): time field "{self._time_field_}" is not a date/datetime column')
+        if self._time_enum_ is not None:
+            self.p2s.refuseTimeOfDayOnDate(self.p2s.tField(self._time_field_, self._time_enum_), self.df, 'LinkP')
         self._is_periodic_ = isinstance(self._time_enum_, self.p2s.TimePeriodicTypeP)
 
     # Color-mode kinds that carry data-driven color semantics a legend can describe

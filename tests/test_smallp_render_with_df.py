@@ -26,7 +26,7 @@ def _frame(n, seed):
 
 # Every smallp setting at a value other than its default.  category_by and cycle_by
 # exclude each other, so they need two builds.
-_SPLIT_ = dict(category_by=('g', 'h'), grid_mode=True, order='val', descending=False,
+_SPLIT_ = dict(category_by=('g', 'h'), order='val', descending=False,
                wxh=(640, None), insets=(3, 5), include_all=True, collate_remainder=False,
                use_lazy_execution=True, draw_labels=False, draw_border=False, txt_h=10)
 _CYCLE_ = dict(cycle_by={'x': ['x', 'y']})

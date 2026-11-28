@@ -153,6 +153,7 @@ class SpreadLinesP(ExportMixin):
     # infers `... | None` and flags every later use.  `Any` because these hold
     # polars frames, display lists and cached statistics whose concrete types
     # this class does not otherwise name.
+    _anno_labels_:    list
     _color_stat_max_: Any
     _color_stat_min_: Any
     _count_max_:      Any
@@ -442,11 +443,11 @@ class SpreadLinesP(ExportMixin):
     def __validateInput__(self) -> None:
         # Normalize legend= eagerly so a bad spec fails fast (raises InvalidSpecError).
         self.legend_spec = self.p2s.legendResolveSpec(self.legend)
-        # anno= is to be replaced by the instance-level annotations, not fixed (PLANNING.md
-        # §5 C-spreadlinesp-anno-key), so until it goes it keeps its string-only keys.
+        # anno= is to be replaced by the instance-level annotations (PLANNING.md §5
+        # C-spreadlinesp-anno-key).  Until then its keys name bins as time_order= does.
         if self.anno:
             self.p2s.logger.warning("SpreadLinesP: anno= is deprecated and will be removed when instance-level "
-                                    "annotations replace it; until then its keys must be bin labels as .ts_list shows them")
+                                    "annotations replace it")
         if self.df is None: return
         self.p2s.checkReservedColumns(self.df, 'SpreadLinesP')
         if self.relationships is None or len(self.relationships) == 0:
@@ -744,6 +745,12 @@ class SpreadLinesP(ExportMixin):
         else:
             _ts_list_ = sorted(_df_all_['__ts__'].unique().to_list())
         self.ts_list = _ts_list_
+
+        # anno= keys name a bin the same way: a label string as it is, or a value of the
+        # time column's type placed in the bin it falls in.  Kept apart from self.anno,
+        # which a render must not change (test_template_state_isolation).  Two keys in
+        # one bin both draw (PLANNING.md §5 C-spreadlinesp-anno-key).
+        self._anno_labels_ = [(self.__binLabel__(_k_, _ts_trunc_), _v_) for _k_, _v_ in self.anno.items()]
 
         # Pre-partition _df_all_ by timestamp: one pass builds a dict so each
         # per-bin access is an O(1) lookup instead of an O(|_df_all_|) scan.
@@ -1952,12 +1959,11 @@ class SpreadLinesP(ExportMixin):
             _dl_ego_line_.line(_x_l_, by, _x_r_, by, _data_co_, width=3.0, svg='')
 
         # ── Anno event lines ───────────────────────────────────────────────────
-        _anno_ts_to_bx_ = {}
-        for _b_, _ts_ in self.bin_to_timestamps.items():
-            if _ts_ in self.anno:
-                _anno_ts_to_bx_[_ts_] = (self.bin_to_bounds[_b_][0] + self.bin_to_bounds[_b_][2]) / 2.0
-        for _ts_v_, _label_ in self.anno.items():
-            _ts_s_ = str(_ts_v_)
+        # A key whose bin has no x position (no ego activity, or no such bin) draws
+        # nothing; it is not an error (PLANNING.md §5 C-spreadlinesp-anno-key).
+        _anno_ts_to_bx_ = {_ts_: (self.bin_to_bounds[_b_][0] + self.bin_to_bounds[_b_][2]) / 2.0
+                           for _b_, _ts_ in self.bin_to_timestamps.items() if _b_ in self.bin_to_bounds}
+        for _ts_s_, _label_ in self._anno_labels_:
             if _ts_s_ not in _anno_ts_to_bx_: continue
             _ax_ = _anno_ts_to_bx_[_ts_s_]
             svg.append(

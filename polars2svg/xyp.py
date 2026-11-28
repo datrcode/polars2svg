@@ -1359,6 +1359,7 @@ class XYp(P2SBackgroundMixin, ExportMixin):
              _str_ in self.df.columns                   or \
              not self.p2s.isTField(_str_, df=self.df_orig): return
         _column_, _enum_    = self.p2s.tFieldTuple(_str_)
+        self.p2s.refuseTimeOfDayOnDate(_str_, self.df, 'XYp')
         _types_             = self.p2s.tFieldAccepts(_str_)
         _column_dtype_okay_ = False
         for _type_ in _types_:

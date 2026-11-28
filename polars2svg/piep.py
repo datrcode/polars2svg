@@ -487,17 +487,20 @@ class Piep(ExportMixin):
         # Count field t-fields
         if isinstance(self.count, str) and self.p2s.isTField(self.count, df=self.df_orig):
             self.p2s.warnIfTFieldAliasCollides(self.count, self.df_orig, 'Piep')
+            self.p2s.refuseTimeOfDayOnDate(self.count, self.df, 'Piep')
             _ops_.append(self.p2s.polarsOperationForTField(self.count).alias(self.count))
         elif isinstance(self.count, tuple):
             for _f_ in self.count:
                 if isinstance(_f_, str) and self.p2s.isTField(_f_, df=self.df_orig):
                     self.p2s.warnIfTFieldAliasCollides(_f_, self.df_orig, 'Piep')
+                    self.p2s.refuseTimeOfDayOnDate(_f_, self.df, 'Piep')
                     _ops_.append(self.p2s.polarsOperationForTField(_f_).alias(_f_))
 
         # Color field t-fields
         for _f_ in self._color_fields_:
             if self.p2s.isTField(_f_, df=self.df_orig):
                 self.p2s.warnIfTFieldAliasCollides(_f_, self.df_orig, 'Piep')
+                self.p2s.refuseTimeOfDayOnDate(_f_, self.df, 'Piep')
                 _ops_.append(self.p2s.polarsOperationForTField(_f_).alias(_f_))
 
         # Multi-field categorical colour: concatenate the fields to '__color__'

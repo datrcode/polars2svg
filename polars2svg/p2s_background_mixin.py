@@ -299,6 +299,8 @@ class P2SBackgroundMixin:
     # __backgroundShapeLabel__() - centred text label over the shape bounding box
     # - returns (svg, dl_args); dl_args feeds the display list directly rather than
     #   being regexed back out of the svg
+    # - the svg escapes the label, the display list keeps it raw: the GPU path draws
+    #   characters, so escaping happens only at the svg door (C-background-label-unescaped)
     #
     def __backgroundShapeLabel__(self, style: Any, x0: float | None, y0: float | None,
                              x1: float | None, y1: float | None) -> tuple:
@@ -308,7 +310,7 @@ class P2SBackgroundMixin:
         _cy_ = self.txt_h / 2 + (y0 + y1) / 2
         return ((f'<text x="{_cx_}" y="{_cy_}" text-anchor="middle" '
                  f'font-family="{self.p2s.default_font}" fill="{style.label_color}" font-size="{self.txt_h}px">'
-                 f'{style.label}</text>'),
+                 f'{self.p2s.svgEscape(style.label)}</text>'),
                 (style.label, _cx_, _cy_, style.label_color))
 
     #

@@ -130,10 +130,14 @@ class TestTFieldAccepts(unittest.TestCase):
         self.assertIn(pl.Datetime, accepted)
 
     def test_periodic_tfield_accepts_date_and_datetime(self):
-        tf = self.p2s.tField('ts', self.p2s.PT_Hp)
+        tf = self.p2s.tField('ts', self.p2s.PT_DoWp)
         accepted = self.p2s.tFieldAccepts(tf)
         self.assertIn(pl.Date, accepted)
         self.assertIn(pl.Datetime, accepted)
+
+    def test_a_time_of_day_tfield_accepts_only_datetime(self):
+        # A Date column has no hour to read (PLANNING.md §5 C-tfield-date-subday-histop-xyp).
+        self.assertEqual(self.p2s.tFieldAccepts(self.p2s.tField('ts', self.p2s.PT_Hp)), {pl.Datetime})
 
 
 class TestColumnTypeChecks(unittest.TestCase):

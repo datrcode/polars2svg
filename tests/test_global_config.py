@@ -215,7 +215,7 @@ class TestGlobalConfig(unittest.TestCase):
                          ('timep',        {'time':            'ts'}),
                          ('xyp',          {'dot_size':        'small'}),
                          ('linkp',        {'node_size':       'vary'}),
-                         ('smallp',       {'grid_mode':       True}),
+                         ('smallp',       {'include_all':     True}),
                          ('chordp',       {'bundle_strength': 0.5}),
                          ('spreadlinesp', {'max_rings':       2}),
                          ('piep',         {'donut_ratio':     0.4})):

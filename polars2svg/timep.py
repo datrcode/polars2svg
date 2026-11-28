@@ -8,7 +8,7 @@ import polars2svg
 from polars2svg.p2s_displaylist import DisplayList
 from polars2svg.export import ExportMixin
 from polars2svg.p2s_bin_component_mixin import P2SBinComponentMixin
-from polars2svg.p2s_enums import BarStyleP, SelectShapeP, TimeLinearTypeP, TimePeriodicTypeP
+from polars2svg.p2s_enums import BarStyleP, SelectShapeP, TimeLinearTypeP, TimePeriodicTypeP, _PERIODIC_NEEDS_
 from polars2svg.exceptions import InvalidSpecError
 from polars2svg.p2s_render_mixin import OTHER_LABEL
 
@@ -49,29 +49,6 @@ _TIME_LEVEL_NAMES_ = {
     TimePeriodicTypeP.PT_Mp:             'minute',
     TimePeriodicTypeP.PT_M_Sp:           'minute / second',
     TimePeriodicTypeP.PT_Sp:             'second',
-}
-
-#: The finest linear level each periodic level needs the data to resolve: an hour-of-day
-#: level reads the hour, which a Date column does not have and midnight-only timestamps
-#: never vary.
-_PERIODIC_NEEDS_ = {
-    TimePeriodicTypeP.PT_Qp:       TimeLinearTypeP.LT_Y_m_dp,
-    TimePeriodicTypeP.PT_mp:       TimeLinearTypeP.LT_Y_m_dp,
-    TimePeriodicTypeP.PT_m_dp:     TimeLinearTypeP.LT_Y_m_dp,
-    TimePeriodicTypeP.PT_DoYp:     TimeLinearTypeP.LT_Y_m_dp,
-    TimePeriodicTypeP.PT_DoWp:     TimeLinearTypeP.LT_Y_m_dp,
-    TimePeriodicTypeP.PT_dp:       TimeLinearTypeP.LT_Y_m_dp,
-    TimePeriodicTypeP.PT_m_d_Hp:   TimeLinearTypeP.LT_Y_m_d_Hp,
-    TimePeriodicTypeP.PT_DoW_Hp:   TimeLinearTypeP.LT_Y_m_d_Hp,
-    TimePeriodicTypeP.PT_d_Hp:     TimeLinearTypeP.LT_Y_m_d_Hp,
-    TimePeriodicTypeP.PT_Hp:       TimeLinearTypeP.LT_Y_m_d_Hp,
-    TimePeriodicTypeP.PT_DoW_H_Mp: TimeLinearTypeP.LT_Y_m_d_H_Mp,
-    TimePeriodicTypeP.PT_d_H_Mp:   TimeLinearTypeP.LT_Y_m_d_H_Mp,
-    TimePeriodicTypeP.PT_H_Mp:     TimeLinearTypeP.LT_Y_m_d_H_Mp,
-    TimePeriodicTypeP.PT_Mp:       TimeLinearTypeP.LT_Y_m_d_H_Mp,
-    TimePeriodicTypeP.PT_H_M_Sp:   TimeLinearTypeP.LT_Y_m_d_H_M_Sp,
-    TimePeriodicTypeP.PT_M_Sp:     TimeLinearTypeP.LT_Y_m_d_H_M_Sp,
-    TimePeriodicTypeP.PT_Sp:       TimeLinearTypeP.LT_Y_m_d_H_M_Sp,
 }
 
 
@@ -435,21 +412,25 @@ class Timep(P2SBinComponentMixin, ExportMixin):
         # Count Field
         if   isinstance(self.count, str) and self.p2s.isTField(self.count, df=self.df_orig):
             self.p2s.warnIfTFieldAliasCollides(self.count, self.df_orig, 'Timep')
+            self.p2s.refuseTimeOfDayOnDate(self.count, self.df, 'Timep')
             _ops_.append(self.p2s.polarsOperationForTField(self.count).alias(self.count))
         elif isinstance(self.count, tuple):
             for _f_ in self.count:
                 if isinstance(_f_, str) and self.p2s.isTField(_f_, df=self.df_orig):
                     self.p2s.warnIfTFieldAliasCollides(_f_, self.df_orig, 'Timep')
+                    self.p2s.refuseTimeOfDayOnDate(_f_, self.df, 'Timep')
                     _ops_.append(self.p2s.polarsOperationForTField(_f_).alias(_f_))
 
         # Color Field
         if isinstance(self.color, str) and self.p2s.isTField(self.color, df=self.df_orig):
             self.p2s.warnIfTFieldAliasCollides(self.color, self.df_orig, 'Timep')
+            self.p2s.refuseTimeOfDayOnDate(self.color, self.df, 'Timep')
             _ops_.append(self.p2s.polarsOperationForTField(self.color).alias(self.color))
         elif isinstance(self.color, tuple):
             for _f_ in self.color:
                 if isinstance(_f_, str) and self.p2s.isTField(_f_, df=self.df_orig):
                     self.p2s.warnIfTFieldAliasCollides(_f_, self.df_orig, 'Timep')
+                    self.p2s.refuseTimeOfDayOnDate(_f_, self.df, 'Timep')
                     _ops_.append(self.p2s.polarsOperationForTField(_f_).alias(_f_))
 
         # If the operations are non-empty, apply them

@@ -1885,11 +1885,6 @@ class Polars2SVG(P2SColorsMixin,
         sketch_only        = True           | False (default) # produce a sketch that indicates what it will look like
         collate_remainder  = True (default) | False           # for the ones that won't fit, collate them into a single small multiple
 
-        === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %<
-
-        grid_mode          = True | False (default)           # when the category_by is a tuple of two fields,
-                                                              # organize the small multiples as a grid
-
         --- cycle mode (mutually exclusive with category_by) ---
 
         cycle_by           = {param: [val1, val2, ...], ...}  # each panel shows the full dataset rendered
@@ -1978,11 +1973,12 @@ class Polars2SVG(P2SColorsMixin,
                                                                 #   on a time-zone-aware column is local time
 
         anno           = {} (default)                          # no annotations
-                       = {'label': 'text', ...}                # DEPRECATED, and logs a warning: to be replaced by
+                       = {key: 'text', ...}                    # DEPRECATED, and logs a warning: to be replaced by
                                                                 #   instance-level annotations.  A dashed vertical line
-                                                                #   through that bin, captioned with the text; keys are
-                                                                #   bin labels as .ts_list shows them (strings -- other
-                                                                #   keys match nothing)
+                                                                #   through that bin, captioned with the text.  A key
+                                                                #   names its bin as a time_order= entry does: a label
+                                                                #   as .ts_list shows it, or a value of the time
+                                                                #   column's type (int, date, datetime) that falls in it
 
         highlight_nodes = set() (default)                      # no emphasis
                         = {'node_name', ...}                   # draw these nodes with a heavier ring and an opaque
@@ -2489,12 +2485,33 @@ class Polars2SVG(P2SColorsMixin,
 
     #
     # tFieldAccepts() - return what column types (as a set) a transformation field accepts
+    # - a periodic level that reads the time of day (PT_Hp, PT_DoW_Hp, ...) needs a
+    #   Datetime: a Date column has no hour to read
     #
     def tFieldAccepts(self, tfield: Any) -> set:
         _column_, _enum_ = self.tFieldTuple(tfield)
+        if _enum_ in _enums_._TIME_OF_DAY_PERIODIC_:
+            return {pl.Datetime}
         if isinstance(_enum_, self.TimeLinearTypeP) or isinstance(_enum_, self.TimePeriodicTypeP):
             return {pl.Date, pl.Datetime}
         raise InvalidSpecError(f'XYp.tFieldAccepts(): unknown enumeration {_enum_}')
+
+    #
+    # refuseTimeOfDayOnDate() - raise, naming the level and the column, when a t-field
+    # reads the time of day from a Date column.  polars refuses it mid-expression
+    # ("`hour` operation not supported for dtype `date`") and names neither, so every
+    # component checks here before it builds a t-field expression (PLANNING.md §5
+    # C-tfield-date-subday-histop-xyp).  A missing column or another dtype is left to the
+    # caller's own check, which already names those.  timep's time axis has a stricter
+    # check of its own, since it also refuses the linear sub-day levels.
+    #
+    def refuseTimeOfDayOnDate(self, tfield: Any, df: pl.DataFrame | None, component_name: str) -> None:
+        _column_, _enum_ = self.tFieldTuple(tfield)
+        if df is None or _column_ not in df.columns or _enum_ not in _enums_._TIME_OF_DAY_PERIODIC_: return
+        if isinstance(df.schema[_column_], pl.Date):
+            raise InvalidSpecError(
+                f'{component_name}: {_enum_.name} reads the time of day, but "{_column_}" is a Date column; '
+                f'use a daily or coarser level, or a Datetime column')
 
     #
     # warnIfTFieldAliasCollides() - an explicit TField's derived-column alias ('column|suffix')

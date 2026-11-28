@@ -112,6 +112,38 @@ class TimePeriodicTypeP(P2SEnum):
     PT_Sp       = 17  # Second
 
 
+#: The finest linear level each periodic level needs the data to resolve: an hour-of-day
+#: level reads the hour, which a Date column does not have and midnight-only timestamps
+#: never vary.  timep uses it to pick and refuse levels; tFieldAccepts() uses it to
+#: refuse a time-of-day t-field on a Date column everywhere else.
+_PERIODIC_NEEDS_ = {
+    TimePeriodicTypeP.PT_Qp:       TimeLinearTypeP.LT_Y_m_dp,
+    TimePeriodicTypeP.PT_mp:       TimeLinearTypeP.LT_Y_m_dp,
+    TimePeriodicTypeP.PT_m_dp:     TimeLinearTypeP.LT_Y_m_dp,
+    TimePeriodicTypeP.PT_DoYp:     TimeLinearTypeP.LT_Y_m_dp,
+    TimePeriodicTypeP.PT_DoWp:     TimeLinearTypeP.LT_Y_m_dp,
+    TimePeriodicTypeP.PT_dp:       TimeLinearTypeP.LT_Y_m_dp,
+    TimePeriodicTypeP.PT_m_d_Hp:   TimeLinearTypeP.LT_Y_m_d_Hp,
+    TimePeriodicTypeP.PT_DoW_Hp:   TimeLinearTypeP.LT_Y_m_d_Hp,
+    TimePeriodicTypeP.PT_d_Hp:     TimeLinearTypeP.LT_Y_m_d_Hp,
+    TimePeriodicTypeP.PT_Hp:       TimeLinearTypeP.LT_Y_m_d_Hp,
+    TimePeriodicTypeP.PT_DoW_H_Mp: TimeLinearTypeP.LT_Y_m_d_H_Mp,
+    TimePeriodicTypeP.PT_d_H_Mp:   TimeLinearTypeP.LT_Y_m_d_H_Mp,
+    TimePeriodicTypeP.PT_H_Mp:     TimeLinearTypeP.LT_Y_m_d_H_Mp,
+    TimePeriodicTypeP.PT_Mp:       TimeLinearTypeP.LT_Y_m_d_H_Mp,
+    TimePeriodicTypeP.PT_H_M_Sp:   TimeLinearTypeP.LT_Y_m_d_H_M_Sp,
+    TimePeriodicTypeP.PT_M_Sp:     TimeLinearTypeP.LT_Y_m_d_H_M_Sp,
+    TimePeriodicTypeP.PT_Sp:       TimeLinearTypeP.LT_Y_m_d_H_M_Sp,
+}
+
+#: The periodic levels that read the time of day, so polars refuses them on a Date
+#: column.  The linear sub-day levels are not here: truncating a Date to the hour is
+#: legal and leaves every value at midnight (only timep, which lays out a continuous
+#: axis at that step, refuses them).
+_TIME_OF_DAY_PERIODIC_ = frozenset(_e_ for _e_, _n_ in _PERIODIC_NEEDS_.items()
+                                   if _n_ is not TimeLinearTypeP.LT_Y_m_dp)
+
+
 #
 # The render-option enums.  These were one 42-member `RenderEnumsP` grab-bag; they
 # are now one class per decision, so a parameter that accepts exactly one of them

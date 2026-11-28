@@ -26,7 +26,6 @@ class SmallpKwargs(TypedDict, total=False):
     df:                 pl.DataFrame | None
     draw_border:        bool
     draw_labels:        bool
-    grid_mode:          bool
     include_all:        bool
     insets:             tuple
     order:              Any
@@ -44,7 +43,7 @@ class Smallp(ExportMixin):
 
     _VALID_KWARGS = frozenset({
         'df', 'category_by', 'sm_template',
-        'order', 'descending', 'grid_mode', 'wxh', 'insets',
+        'order', 'descending', 'wxh', 'insets',
         'include_all', 'collate_remainder', 'use_lazy_execution',
         'sketch_only', 'draw_labels', 'draw_border', 'txt_h', 'cycle_by',
     })
@@ -71,7 +70,6 @@ class Smallp(ExportMixin):
     descending:         bool
     draw_border:        bool
     draw_labels:        bool
-    grid_mode:          bool
     include_all:        bool
     insets:             tuple
     order:              Any
@@ -177,7 +175,6 @@ class Smallp(ExportMixin):
                       cycle_by           = self.cycle_by,
                       wxh                = self.wxh,
                       insets             = self.insets,
-                      grid_mode          = self.grid_mode,
                       order              = self.order,
                       descending         = self.descending,
                       include_all        = self.include_all,
@@ -228,6 +225,7 @@ class Smallp(ExportMixin):
         # components.  PLANNING.md T7.
         if self.df is None: return
         _column_, _ = self.p2s.tFieldTuple(field)
+        self.p2s.refuseTimeOfDayOnDate(field, self.df, 'Smallp')
         _types_          = self.p2s.tFieldAccepts(field)
         if not any(isinstance(self.df.dtypes[self.df.columns.index(_column_)], t) for t in _types_):
             raise ValueError(f'Smallp.__validateInput__(): the column {_column_} is not of type {_types_} for t-field {field}')
@@ -243,7 +241,6 @@ class Smallp(ExportMixin):
         _defaults_ = {
             'order':              self.p2s.ROW_COUNTp,
             'descending':         True,
-            'grid_mode':          False,
             'wxh':                (1280, 1024),
             'insets':             (0, 0),
             'include_all':        False,
@@ -350,10 +347,6 @@ class Smallp(ExportMixin):
             _lengths_ = [len(v) for v in self.cycle_by.values()]
             if len(set(_lengths_)) != 1:
                 raise ValueError('Smallp.__validateInput__(): cycle_by value lists must all be the same length')
-
-        if self.grid_mode:
-            if not isinstance(self.category_by, tuple) or len(self.category_by) != 2:
-                raise ValueError('Smallp.__validateInput__(): category_by must be a tuple with exactly two fields when grid_mode is True')
 
         # wxh was normalized to a canonical (w, h) tuple (one dimension may be None
         # for auto-sizing) in __parseInput__ via self.p2s.normalizeWxh(); no

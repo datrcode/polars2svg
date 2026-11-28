@@ -81,18 +81,13 @@ class TestSpreadLinesPBasic(unittest.TestCase):
             self.p2s.spreadlinesp(_make_df(), _rels(), ego='a', time='time',
                                   _nonexistent_param_=True)
 
-    def test_anno_does_not_crash(self):
-        sp = self.p2s.spreadlinesp(_make_df(), _rels(), ego='a', time='time', anno={1: 'Event A'})
-        assert_valid_svg(self, sp.svg)
-
     def test_anno_is_deprecated(self):
         '''Decided 2026-10-28 (PLANNING.md §5 C-spreadlinesp-anno-key): anno= is to be replaced
-        by instance-level annotations, so passing one warns, naming the contract it keeps
-        until then.  The default {} warns nothing.'''
+        by instance-level annotations, so passing one warns.  The default {} warns nothing.'''
         for _f_ in self.p2s.logger.filters:     # the logger says each message once per process
             if type(_f_).__name__ == 'OnceFilter': _f_.seen_messages.clear()
         _msg_ = ("SpreadLinesP: anno= is deprecated and will be removed when instance-level "
-                 "annotations replace it; until then its keys must be bin labels as .ts_list shows them")
+                 "annotations replace it")
         with self.assertLogs(self.p2s.logger, level='WARNING') as _cm_:
             self.p2s.spreadlinesp(_make_df(), _rels(), ego='a', time='time', anno={'1': 'Event A'})
         self.assertIn(_msg_, [r.getMessage() for r in _cm_.records])
@@ -334,6 +329,78 @@ class TestSpreadLinesPTimeOrder(unittest.TestCase):
                                      time_order=[2.5, 1])
         self.assertEqual(_sp_.ts_list, ['2.5', '1'])
         self.assertEqual(self._drawn(_sp_), ['1'])
+
+
+
+class TestSpreadLinesPAnno(unittest.TestCase):
+    """anno= keys name their bin the way time_order= values do (PLANNING.md §5
+    C-spreadlinesp-anno-key).  Only a label string used to match: {1: ...} on an int
+    column and every date or datetime key drew nothing, silently.  The old test passed
+    {1: ...} and checked only that the SVG was valid, so it never drew an annotation.
+    """
+
+    _LINE_ = re.compile(r'<line x1="([0-9.]+)"[^>]*stroke-dasharray="6,3"')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.p2s = Polars2SVG()
+
+    def _day_sp(self, df, anno):
+        return self.p2s.spreadlinesp(df, _rels(), ego='a', time=('time', self.p2s.LT_Y_m_dp), anno=anno)
+
+    def assertAnnoAt(self, sp, label, caption, count=1):
+        """`count` dashed lines, all through the centre of the bin `label` names, and the caption."""
+        assert_valid_svg(self, sp.svg)
+        _b_ = next(_b_ for _b_, _ts_ in sp.bin_to_timestamps.items() if _ts_ == label)
+        _x_ = (sp.bin_to_bounds[_b_][0] + sp.bin_to_bounds[_b_][2]) / 2.0
+        self.assertEqual([float(_m_) for _m_ in self._LINE_.findall(sp.svg)], [round(_x_, 1)] * count)
+        self.assertIn(f'>{caption}</text>', sp.svg)
+
+    def assertNoAnno(self, sp, caption):
+        assert_valid_svg(self, sp.svg)
+        self.assertEqual(self._LINE_.findall(sp.svg), [])
+        self.assertNotIn(f'>{caption}</text>', sp.svg)
+
+    def test_an_int_key_on_an_int_column(self):
+        self.assertAnnoAt(self.p2s.spreadlinesp(_make_df(), _rels(), ego='a', time='time', anno={2: 'Event A'}),
+                          '2', 'Event A')
+
+    def test_a_label_string_still_works(self):
+        self.assertAnnoAt(self.p2s.spreadlinesp(_make_df(), _rels(), ego='a', time='time', anno={'2': 'Event A'}),
+                          '2', 'Event A')
+
+    def test_a_datetime_inside_a_bin_names_that_bin(self):
+        self.assertAnnoAt(self._day_sp(_make_day_df(), {datetime.datetime(2024, 1, 2, 13): 'Event A'}),
+                          '2024-01-02 00:00:00.000000', 'Event A')
+
+    def test_a_date_on_a_date_column(self):
+        self.assertAnnoAt(self._day_sp(_make_day_df(pl.Date), {datetime.date(2024, 1, 3): 'Event A'}),
+                          '2024-01-03', 'Event A')
+
+    def test_a_naive_datetime_on_a_tz_aware_column_is_local_time(self):
+        # Read as UTC, midnight would land on New York's Dec 31, a bin that does not exist.
+        _df_ = _make_day_df(pl.Datetime('us', 'America/New_York'))
+        self.assertAnnoAt(self._day_sp(_df_, {datetime.datetime(2024, 1, 1): 'Event A'}),
+                          '2024-01-01 00:00:00.000000-05:00', 'Event A')
+
+    def test_a_float_is_not_truncated_into_an_int_bin(self):
+        self.assertNoAnno(self.p2s.spreadlinesp(_make_df(), _rels(), ego='a', time='time', anno={2.5: 'Event A'}),
+                          'Event A')
+
+    def test_a_key_that_names_no_bin_draws_nothing_and_does_not_raise(self):
+        self.assertNoAnno(self._day_sp(_make_day_df(), {datetime.datetime(2025, 6, 1): 'Event A'}), 'Event A')
+
+    def test_two_keys_in_one_bin_both_draw(self):
+        _sp_ = self._day_sp(_make_day_df(), {datetime.datetime(2024, 1, 2, 1): 'Early',
+                                             datetime.datetime(2024, 1, 2, 23): 'Late'})
+        self.assertAnnoAt(_sp_, '2024-01-02 00:00:00.000000', 'Early', count=2)
+        self.assertIn('>Late</text>', _sp_.svg)
+
+    def test_a_render_does_not_change_anno(self):
+        _anno_ = {datetime.datetime(2024, 1, 2, 13): 'Event A'}
+        _sp_   = self._day_sp(_make_day_df(), _anno_)
+        self.assertEqual(_sp_.anno, {datetime.datetime(2024, 1, 2, 13): 'Event A'})
+        self.assertEqual(_anno_, {datetime.datetime(2024, 1, 2, 13): 'Event A'})
 
 
 if __name__ == '__main__':

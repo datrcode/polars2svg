@@ -247,6 +247,32 @@ class TestBackgroundLabels(_BackgroundCase_):
                                                                 label_color='#202020')})
                 self.assertIn('>X</text>', _on_.svg_background)
 
+    # C-background-label-unescaped: the label went into <text> unescaped, so '<' or '&'
+    # made the whole SVG invalid.  Two routes reach the label -- a record's label= and a
+    # bare dict key shown because background_label_color is set -- and both are pinned.
+    _MARKUP_LABEL_ = 'rho < 0.30 & n'
+
+    def test_a_markup_label_is_escaped_through_both_routes(self):
+        import xml.etree.ElementTree as ET
+        _routes_ = {'record label=': lambda: {'k': self.p2s.bgShape(self.box, label=self._MARKUP_LABEL_)},
+                    'bare dict key': lambda: {self._MARKUP_LABEL_: self.box}}
+        for _c_ in _COMPONENTS_:
+            for _route_, _bg_ in _routes_.items():
+                with self.subTest(component=_c_, route=_route_):
+                    _chart_ = self.render(_c_, _bg_(), background_label_color='#000000')
+                    self.assertIn('>rho &lt; 0.30 &amp; n</text>', _chart_.svg_background)
+                    _root_ = ET.fromstring(_chart_._repr_svg_())  # raises on a malformed document
+                    _texts_ = [''.join(_t_.itertext()) for _t_ in _root_.iter('{http://www.w3.org/2000/svg}text')]
+                    self.assertIn(self._MARKUP_LABEL_, _texts_)  # parses back to the raw label, once
+
+    def test_the_display_list_keeps_the_raw_label(self):
+        # The GPU path draws characters, so it must get 'a<b' (3 glyphs), not 'a&lt;b' (6).
+        for _c_ in _COMPONENTS_:
+            with self.subTest(component=_c_):
+                _chart_ = self.render(_c_, {'k': self.p2s.bgShape(self.box, label='a<b')},
+                                      background_label_color='#000000')
+                self.assertEqual(manifest_count(self.bgPayload(_chart_), 'glyph'), 3)
+
 
 # ---------------------------------------------------------------------------------------
 # B3 -- the attributes the record makes cheap

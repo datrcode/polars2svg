@@ -51,6 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `r`), so naming it in `count_fields=` on histopi, timepi, piepi or chordpi adds nothing.
   It used to raise a `TypeError`.
 
+### Removed
+
+- **`smallp(grid_mode=)`.** It was documented as arranging a two-field `category_by` as a
+  grid, but nothing ever read it: the output was the same with or without it. Passing it
+  now raises the standard unknown-keyword `TypeError`. A two-field `category_by` works as
+  before, one panel per pair of values.
+
 ### Fixed
 
 - **linkpi: settings no longer revert on the first push after a rebase.** After the
@@ -66,6 +73,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   form now works, as it already did on the other components. Passing two frames in one
   call still raises a `TypeError`, which now names the second frame instead of printing
   it.
+
+- **A background label containing `<` or `&` no longer breaks the SVG.** The label was
+  written into its `<text>` element unescaped, so `p2s.bgShape(shape, label='rho < 0.30')`,
+  or a `background=` dict key shown as a label by `background_label_color`, made xyp and
+  linkp output that no XML parser would read. It is escaped now, as every other text is. If
+  you escaped labels yourself to work around this, stop: they would now show `&lt;`.
+
+- **A time-of-day t-field on a `Date` column gets a clear error everywhere.**
+  `tField('d', PT_Hp)`, or any other periodic level that reads the hour, minute or second,
+  failed inside polars with "`hour` operation not supported for dtype `date`" when `d` is
+  a `Date` column. That happened everywhere except timep's time axis: histop, xyp, smallp,
+  piep, timep's `count=` and `color=`, and linkp's `time=`. Each now raises
+  `InvalidSpecError` naming the level and the column, as timep already did.
+  `tFieldAccepts()` answers `{pl.Datetime}` for those levels.
+
+- **spreadlinesp: an `anno=` key names its bin like a `time_order=` value does.** Only a
+  label string as `.ts_list` shows it used to match, so `anno={2: 'Event A'}` on an
+  integer time column, and every `date` or `datetime` key, drew nothing and raised
+  nothing. A key can now also be a value of the time column's type: it lands in the bin it
+  falls in, and a naive `datetime` on a time-zone-aware column is local time. A key that
+  names no drawn bin still draws nothing. `anno=` stays deprecated, and its warning no
+  longer says keys must be label strings.
 
 - **`smallp()`'s docstring lists every panel template.** `sm_template` was documented as
   `XYp | Timep | Histop`; piep, linkp, chordp and spreadlinesp work as panels too.

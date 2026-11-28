@@ -172,9 +172,10 @@ def _timeEdgeFrame_(payload: str):
                          'time': [datetime.datetime(2024, 1, _d_) for _d_ in (1, 2, 3)]})
 
 
-# spreadlinesp keys anno= by the *string* form of a bin's timestamp (see the anno
-# block in spreadlinesp.py), not by a datetime -- a datetime key silently matches
-# nothing, which is how this case was vacuous.
+# A bin's label string, as .ts_list shows it.  Until 0.7.0 that was the only key form
+# that matched -- a datetime key silently drew nothing, which is how this case was once
+# vacuous (PLANNING.md §5 C-spreadlinesp-anno-key).  A datetime key works now; the string
+# stays because it is the form this case was written against.
 _ANNO_TS_ = '2024-01-01 00:00:00.000000'
 
 

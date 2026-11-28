@@ -27,26 +27,14 @@ class TestSmallpValidation(unittest.TestCase):
         # A simple xyp template
         cls.xyp = cls.p2s.xyp(df=cls.df, x='a', y='b', wxh=(64, 64))
 
-    # ── grid_mode validation ─────────────────────────────────────────────────
+    # ── grid_mode was removed ────────────────────────────────────────────────
 
-    def test_grid_mode_requires_tuple(self):
-        '''grid_mode=True with a plain string category_by → ValueError.'''
-        with self.assertRaises(ValueError):
-            self.p2s.smallp(self.df, 'cat', self.xyp, grid_mode=True, wxh=(256, 256))
-
-    def test_grid_mode_requires_exactly_two_fields(self):
-        '''grid_mode=True with a 3-tuple → ValueError.'''
-        with self.assertRaises(ValueError):
-            self.p2s.smallp(self.df, ('a', 'b', 'c'), self.xyp, grid_mode=True, wxh=(256, 256))
-
-    def test_grid_mode_accepts_valid_two_tuple(self):
-        '''grid_mode=True with a 2-tuple should not raise during validation.'''
-        # May raise later during geometry if the grid is too small, but NOT a ValueError
-        # from __validateInput__; we just confirm validation passes.
-        try:
+    def test_grid_mode_is_an_unknown_keyword(self):
+        '''grid_mode was accepted and changed nothing, so it was removed for 0.7.0
+        (PLANNING.md §5 C-smallp-grid-mode-inert).  A two-field category_by still works.'''
+        with self.assertRaisesRegex(TypeError, 'grid_mode'):
             self.p2s.smallp(self.df, ('a', 'cat'), self.xyp, grid_mode=True, wxh=(256, 256))
-        except ValueError as e:
-            self.fail(f'Unexpected ValueError with valid grid_mode tuple: {e}')
+        self.assertTrue(self.p2s.smallp(self.df, ('a', 'cat'), self.xyp, wxh=(256, 256))._repr_svg_().startswith('<svg'))
 
     # ── wxh validation ───────────────────────────────────────────────────────
 

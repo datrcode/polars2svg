@@ -299,6 +299,7 @@ class Histop(P2SBinComponentMixin, ExportMixin):
                 _col_, _enum_ = self.p2s.tFieldTuple(_f_)
                 if _col_ not in self.df.columns:
                     raise ValueError(f'Histop.__validateInput__(): bin_by t-field {_f_!r}: column "{_col_}" not found{self.p2s.columnSuggestion(_col_, self.df)}')
+                self.p2s.refuseTimeOfDayOnDate(_f_, self.df, 'Histop')
                 if not any(isinstance(self.df.schema[_col_], _t_) for _t_ in self.p2s.tFieldAccepts(_f_)):
                     raise ValueError(f'Histop.__validateInput__(): bin_by t-field {_f_!r} needs a Date or Datetime column; '
                                      f'"{_col_}" is {self.df.schema[_col_]}')
@@ -373,6 +374,7 @@ class Histop(P2SBinComponentMixin, ExportMixin):
             for _f_ in (_spec_ if isinstance(_spec_, tuple) else (_spec_,)):
                 if isinstance(_f_, str) and _f_ not in self._tfield_enums_ and self.p2s.isTField(_f_, df=self.df_orig):
                     self.p2s.warnIfTFieldAliasCollides(_f_, self.df_orig, 'Histop')
+                    self.p2s.refuseTimeOfDayOnDate(_f_, self.df, 'Histop')
                     _ops_.append(self.p2s.polarsOperationForTField(_f_).alias(_f_))
                     self._tfield_enums_[_f_] = self.p2s.tFieldTuple(_f_)[1]
 

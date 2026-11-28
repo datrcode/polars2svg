@@ -36,7 +36,7 @@ p2s.linkp(df, [("src", "dst")], node_color="tier", color="tier",
 | `node_size`, `link_size` | `'small' / 'medium' / ... '`, `'vary'` | Fixed sizes by default. `'vary'` is proportional to `count=` from zero: a link twice the count is twice as wide, a node twice the count has twice the area. Link widths share one scale across every relationship. |
 | `node_size_range`, `link_size_range` | `(floor, max)` | For `'vary'`: the largest count is drawn at `max`, and nothing is drawn below `floor`. Defaults `(0.3, 4)` radius and `(0.25, 4)` width. |
 | `count` | `p2s.ROW_COUNTp`, `'field'`, … | **Only drives geometry once `node_size='vary'` / `link_size='vary'`** — at fixed sizes it has no visible effect (a one-time warning fires if set anyway). |
-| `draw_node_labels` | `True` / `False` | Node labels; default `False`. `node_labels={value: display}` renames what is drawn. |
+| `draw_node_labels` | `True` / `False` | Node labels; default `False`. `node_labels={value: display}` renames what is drawn; a list draws several lines per node — see [Multi-line node labels](#multi-line-node-labels). |
 | `draw_link_labels` | `True` / `False` | Edge labels; default `False`. Read from the **third** element of a relationship tuple — `[('src', 'dst', 'predicate')]` — so a two-element `relationships` has nothing to draw. `link_labels={value: display}` renames them. |
 | `background` | `{name: shape}` | Shapes drawn beneath the links in **world** coordinates, so they pan and zoom with the layout. A shape is shapely geometry, a `[(x, y), ...]` ring, an SVG path/circle string, or a `p2s.bgShape(...)` record carrying its own appearance. |
 | `legend` | `True`, position string, dict | |
@@ -52,6 +52,56 @@ p2s.linkp(df, [("src", "dst")], node_color="tier", color="tier",
     `CROW_MAGNITUDEp` / `CROW_STRETCHEDp` color by **raw row count**, not by
     `count=` — the two are independent by design. Details in
     [count= and color=](../guides/count-color.md).
+
+## Multi-line node labels
+
+With `draw_node_labels=True`, `node_labels=` can be a list, one element per line
+under the node:
+
+```python
+df = pl.DataFrame({"sip":   ["10.0.0.1", "10.0.0.1", "10.0.0.2", "10.0.0.3"],
+                   "dip":   ["8.8.8.8",  "1.1.1.1",  "8.8.8.8",  "10.0.0.1"],
+                   "shost": ["alpha",    "alpha",    "beta",     "gamma"],
+                   "proto": ["udp",      "tcp",      "udp",      "tcp"]})
+notes = {"8.8.8.8": "public resolver\nqueried by two hosts"}
+
+p2s.linkp(df, [("sip", "dip")], draw_node_labels=True, txt_h=8,
+          node_labels=[p2s.labelLine(p2s.NODE_IDp, size=10),      # the node's name
+                       ("sip", "shost"),                           # shost, where the node is the sip
+                       p2s.labelLine([("sip", "proto"), ("dip", "proto")],
+                                     name="proto", color=p2s.COLOR_BY_TEXT),
+                       p2s.labelLine(notes, wrap=True)])
+```
+
+A line's source is one of these:
+
+| Source | Line shows |
+|--------|------------|
+| `p2s.NODE_IDp` | The node's name. |
+| `{node: str}` | The dict's value for that node. |
+| `(node_column, label_column)` | `label_column` from the rows where the node appears in `node_column`. A column always has to say which node it describes. |
+| `[(col, label), (col, label), ...]` | Several pairs merged into one line, e.g. a host that is the `sip` in some rows and the `dip` in others. |
+
+Either column of a pair can be a tuple of columns: a tuple key matches a tuple
+relationship endpoint, and a tuple label joins its values with `|`. A node with
+several values shows the most common one followed by `(+n)` for the rest.
+
+Wrap a source in `p2s.labelLine(source, name=, color=, size=, wrap=)` to set
+options for that line. Every option defaults to inheriting:
+
+| Option | Effect |
+|--------|--------|
+| `name='status'` | Shows `status=value`. |
+| `color=` | `None` (the label colour), a `'#rrggbb'` string for the whole line, or `p2s.COLOR_BY_TEXT`, which gives each value the colour the colorizer gives that text, so one value is one colour on every node and render. The `name=` prefix and the `(+n)` suffix keep the label colour. |
+| `size=` | Font size in pixels; defaults to `txt_h`, so a line names only its exception. |
+| `wrap=True` | Wraps the line at `label_line_width` into at most `label_max_lines` rows, ending in an ellipsis when `label_ellipsis` is on. A newline in a value always starts a new row. |
+
+Without `wrap`, a line is a single row cut with an ellipsis at `label_line_width`
+(default `32` characters), and newlines in its value read as spaces.
+`label_max_lines` (default `4`) caps each wrapped line separately. A bare dict
+behaves exactly like `[p2s.labelLine(d, wrap=True)]`, so existing
+`node_labels={...}` calls draw as they did before. Search and copy in `linkpi`
+read the dict lines.
 
 ## Flow-field backgrounds
 

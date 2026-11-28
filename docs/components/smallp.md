@@ -29,7 +29,7 @@ scales.
 | Parameter | Forms | Notes |
 |-----------|-------|-------|
 | `sm_template` | an `XYp`, `Timep`, `Histop`, `LinkP`, `ChP` … instance | Its `wxh` sets the panel size; kwargs forward to it. |
-| `category_by` | `'field'`, `('f1', 'f2')`, list/dict of DataFrames | Split mode. With a two-field tuple, `grid_mode=True` arranges panels as a grid. |
+| `category_by` | `'field'`, `('f1', 'f2')`, list/dict of DataFrames | Split mode. A two-field tuple draws one panel per pair of values. |
 | `cycle_by` | `{param: [v1, v2, ...], ...}` | Cycle mode (mutually exclusive with `category_by`): each panel is the **full** dataset with a different template parameter value, e.g. `{'color': ['country', 'region', 'city']}` or `{'time': ['date\|mp', 'date\|DoWp']}`. Lists zip in lockstep. |
 | `order` | `p2s.ROW_COUNTp`, `'field'`, `('field', enum)` | Panel ordering; `descending=True` by default. |
 | `include_all` | `False` (default) | Adds an "all" panel. |

@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now import them from `polars2svg`, as the README does. The xyp, smallp and chordp
   example images showed an older rendering and have been regenerated, and so has the
   README's chord-diagram image, which is also the one shown on PyPI.
+- **xyp: the `line=` documentation now gives every default.** The docstring (and so
+  `p2s.help('xyp', 'line')` and the API page) lists the options for a line's width, style,
+  color and opacity, and now says which one is used when the spec names none: width `0.5`,
+  solid, `LINECOLOR_GROUPBY` and fully opaque. It also says that a line's color comes from
+  its own line fields and ignores `color=` unless the spec asks for `LINECOLOR_FIELD`, and
+  shows where those settings go in the spec. Rendering is unchanged.
 
 ## [0.7.0] — 2026-11-28
 

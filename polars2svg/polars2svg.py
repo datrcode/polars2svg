@@ -932,7 +932,8 @@ class Polars2SVG(P2SColorsMixin,
 
         individual lines are specified as follows with the renderer performing a group by operation on the line:
 
-        line = 'field'
+        line = None                                     # default -- no lines
+             = 'field'
              = ('field', sub-field-name, ...)
              = ['field', 'field2', ...]
              = [('field', 'sub-field-name', ...), ('field2', 'sub-field-name2', ...), ...]
@@ -940,7 +941,8 @@ class Polars2SVG(P2SColorsMixin,
         By default the order of the line will be determined by the x-axis.  A custom order may be specified
         using the line_order_by parameter:
 
-        line_order_by = 'field'
+        line_order_by = None                            # default -- ordered by the x-axis
+                      = 'field'
                       = ('field', 'sub-field-name', ...)
                       = ['field', 'field2', ...]
 
@@ -949,36 +951,49 @@ class Polars2SVG(P2SColorsMixin,
         sets this to its category field(s), so a panel holding several categories draws one
         line per category:
 
-        line_split_by = 'field'
+        line_split_by = None                            # default -- each line is split by its line fields only
+                      = 'field'
                       = ['field', 'field2', ...]
+
+        A line's width, style, color and opacity are set by adding a value or enumeration to
+        its spec, next to the field names.  Each is independent of the dot parameters: a line
+        takes nothing from color=, dot_size= or opacity= unless one of the *_FIELD_* or
+        *_DOTSIZE_* enumerations below asks for it.  Each has a default, used when the spec
+        names nothing for it:
+
+        line = ('field', 1.5, [4, 2], '#808080', polars2svg.LINEOPACITY_50)   # width, style, color, opacity
+             = ['field', ('field2', '#ff0000'), 1.0]   # in a list, a value outside the tuples applies to every
+                                                       # tuple that does not set its own
 
         Line width may be specified using the following enumerations:
 
+        integer or floating-point number # default 0.5 (i.e., LINEWIDTH_DOTSIZE_SPECIFIED)
         LINEWIDTH_DOTSIZE_MEAN           # line width will be the size field used for dots
         LINEWIDTH_DOTSIZE_VARIABLE       # line width will vary per point using the dot size field
-        integer or floating-point number # (i.e., LINEWIDTH_DOTSIZE_SPECIFIED)
+                                         # (both require a field-driven dot_size)
 
         Line style may be specified using the following enumerations:
 
-        LINESTYLE_SOLID
+        LINESTYLE_SOLID                 # default
         LINESTYLE_DOTTED
-        list of integers                # (i.e., LINESTYLE_SPECIFIED)
+        list of integers                # (i.e., LINESTYLE_SPECIFIED -- an SVG stroke-dasharray)
 
         Line color may be specified using the following enumerations:
 
-        LINECOLOR_GROUPBY               # line color will be the group-by key
-        LINECOLOR_FIELD                 # line color will be the color field used for dots
+        LINECOLOR_GROUPBY               # default -- each line gets the categorical color of its line field value(s),
+                                        # whether or not color= is set (line_split_by fields do not change it)
+        LINECOLOR_FIELD                 # line color will be the color field used for dots (requires color=)
         hex-color string                # (e.g., '#RRGGBB') (i.e., LINECOLOR_SPECIFIED)
 
         Line opacity may be specified using the following enumerations:
 
-        LINEOPACITY_FIELD_MEAN          # line opacity will be the mean of the opacity field
-        LINEOPACITY_FIELD_VARIABLE      # line opacity will be the opacity field used for dots
-        LINEOPACITY_100
+        LINEOPACITY_100                 # default -- fully opaque
         LINEOPACITY_75
         LINEOPACITY_50
         LINEOPACITY_25
         LINEOPACITY_10
+        LINEOPACITY_FIELD_MEAN          # line opacity will be the mean of the opacity field (requires opacity=)
+        LINEOPACITY_FIELD_VARIABLE      # line opacity will be the opacity field used for dots (requires opacity=)
 
         === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %< === %<
 

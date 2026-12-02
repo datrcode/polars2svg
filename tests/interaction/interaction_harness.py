@@ -612,6 +612,34 @@ class InteractivePage:
         _mods_ = [m for m, on in (('Control', ctrl), ('Shift', shift)) if on]
         self.page.keyboard.press('+'.join([*_mods_, key]))
 
+    def press_and_settle(self, key: str, *, shift: bool = False,
+                         ctrl: bool = False) -> None:
+        """Press a key whose operation redraws the plot, and return once it has.
+
+        ``press()`` then ``wait_until_idle()`` is **not** enough for this.
+        ``press()`` returns as soon as Playwright has dispatched the key, and the
+        keystroke still has to cross the websocket before ``applyKeyOp`` takes the
+        lock.  ``wait_until_idle()`` accepts 250ms of free lock and an unchanged
+        ``#mod`` as idle, so when that crossing takes longer it reports idle before the
+        operation has *started*, and the test reads the old drawing.  Measured on CI
+        (2026-11-30): ``'v'`` read the west column at its fixture x of 101, not
+        the collapsed 150, with the server log showing that the key did arrive.
+
+        So this waits for the operation's own effect first: ``#mod`` must change
+        from its pre-key snapshot, and only then must it settle.  The snapshot is
+        taken *after* the idle wait so that the previous operation's redraw cannot be
+        mistaken for this one's.  Only for keys that are certain to redraw: one that
+        leaves the plot alone times out here.  A test asserting "nothing changed"
+        keeps ``press()`` + ``wait_until_idle()``.
+        """
+        if getattr(self, 'app', None) is not None:
+            self.wait_until_idle()
+        _before_ = self.mod_html()
+        self.press(key, shift=shift, ctrl=ctrl, wait_idle=False)
+        self.wait_for_mod_change(_before_)
+        if getattr(self, 'app', None) is not None:
+            self.wait_until_idle()
+
     @contextmanager
     def holding(self, *, ctrl: bool = False, shift: bool = False) -> Iterator[None]:
         """Hold modifiers down across the whole operation, the way a person does.

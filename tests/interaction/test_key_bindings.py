@@ -262,8 +262,7 @@ def test_w_applies_the_current_layout_operation(quad_page):
     default) over the selection, or the whole graph when nothing is selected."""
     _before_ = quad_page.node_positions()
     quad_page.hover(200, 150)
-    quad_page.press('w')
-    quad_page.wait_until_idle()
+    quad_page.press_and_settle('w')
     assert quad_page.node_positions() != _before_
 
 
@@ -271,14 +270,12 @@ def test_u_undoes_the_last_layout(quad_page):
     """Undo is only armed by operations that cache positions first."""
     _home_ = quad_page.node_positions()
     quad_page.hover(200, 150)
-    quad_page.press('w')
-    quad_page.wait_until_idle()
+    quad_page.press_and_settle('w')
     _moved_ = quad_page.node_positions()
     assert _moved_ != _home_
 
     quad_page.hover(200, 150)
-    quad_page.press('u')
-    quad_page.wait_until_idle()
+    quad_page.press_and_settle('u')
     assert quad_page.node_positions() != _moved_, 'undo changed nothing'
     # Not asserted equal to _home_: 'w' recenters the *view window* as well as moving
     # the nodes, and undo restores the layout only -- so the nodes come back to their
@@ -297,8 +294,7 @@ def test_shift_t_collapses_the_selection_horizontally(quad_page):
 
     _before_ = quad_page.node_positions()
     quad_page.hover(*_c_['nw'])
-    quad_page.press('T')
-    quad_page.wait_until_idle()
+    quad_page.press_and_settle('T')
     assert quad_page.node_positions() != _before_
 
 
@@ -343,8 +339,7 @@ def test_v_collapses_the_selection_vertically(quad_page):
         f'fixture should start as a 2x2 grid; got x={_xs_before_} y={_ys_before_}')
 
     quad_page.hover(150, 150)
-    quad_page.press('v')
-    quad_page.wait_until_idle()
+    quad_page.press_and_settle('v')
 
     _after_ = quad_page.node_positions()
     _xs_after_ = sorted({round(_x_) for _x_, _y_ in _after_.values()})
@@ -373,8 +368,7 @@ def test_shift_c_zooms_to_the_selection_and_its_neighbours(chain_page):
 
     _before_ = chain_page.node_positions()
     chain_page.hover_node(2)
-    chain_page.press('C')
-    chain_page.wait_until_idle()
+    chain_page.press_and_settle('C')
     assert chain_page.node_positions() != _before_
 
 
